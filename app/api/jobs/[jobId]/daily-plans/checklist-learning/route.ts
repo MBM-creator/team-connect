@@ -13,6 +13,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const orgSlug = request.nextUrl.searchParams.get('orgSlug') ?? '';
   const workDate = request.nextUrl.searchParams.get('workDate') ?? '';
   const activity = (request.nextUrl.searchParams.get('activity') ?? '').trim();
+  const rawActivities = request.nextUrl.searchParams.get('activities');
+  let activities = activity ? [activity] : [];
+  if (rawActivities) {
+    try {
+      const parsed: unknown = JSON.parse(rawActivities);
+      if (!Array.isArray(parsed) || rawActivities.length > 5000 || parsed.length > 1000 ||
+          parsed.some(item => typeof item !== 'string' || item.length > 1200)) throw new Error('invalid activities');
+      activities = [...new Set((parsed as string[]).map(item => item.trim()).filter(Boolean))];
+    } catch {
+      return NextResponse.json({ ok: false, message: 'Invalid activities' }, { status: 400 });
+    }
+  }
   const auth = await guardStaffApi(orgSlug);
   if (auth instanceof NextResponse) return auth;
   const validated = await validateJobForOrg(jobId, orgSlug, 'smart-checklist-learning');
@@ -87,7 +99,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       description: record.description, status: 'not_required',
     });
   }
-  const suggestions = learnChecklistSuggestions(activity, [], observations, jobId, true);
+  const merged = new Map<string, ReturnType<typeof learnChecklistSuggestions>[number]>();
+  for (const current of activities) {
+    for (const suggestion of learnChecklistSuggestions(current, [], observations, jobId, true)) {
+      const key = `${suggestion.category}:${suggestion.description.trim().toLowerCase()}`;
+      const previous = merged.get(key);
+      if (!previous) merged.set(key, { ...suggestion, sourceActivities: [current] });
+      else {
+        previous.sourceActivities = [...(previous.sourceActivities ?? []), current];
+        if (suggestion.loadedJobs > previous.loadedJobs) {
+          const sourceActivities = previous.sourceActivities;
+          merged.set(key, { ...suggestion, sourceActivities });
+        }
+      }
+    }
+  }
+  const suggestions = [...merged.values()];
   return NextResponse.json({
     ok: true, suggestions,
     comparedJobs: new Set(observations.map(item => item.jobId)).size,

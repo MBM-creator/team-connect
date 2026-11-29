@@ -15,6 +15,7 @@ export type LearnedChecklistSuggestion = Suggestion & {
   loadedJobs: number;
   notRequiredJobs: number;
   notRequiredStreak: number;
+  sourceActivities?: string[];
 };
 
 /** Only learn from explicitly linked outcomes, or an unambiguous legacy plan. */

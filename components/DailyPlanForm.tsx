@@ -172,6 +172,7 @@ export function DailyPlanForm({
     const timer = window.setTimeout(async () => {
       const query = new URLSearchParams({
         orgSlug, workDate: form.workDate, activity: activityText.slice(0, 1200),
+        activities: JSON.stringify(form.outcomes.map(outcome => outcome.description.trim()).filter(Boolean)),
       });
       try {
         const response = await fetch(
@@ -218,28 +219,26 @@ export function DailyPlanForm({
   );
 
   const [feedbackError, setFeedbackError] = useState('');
-  async function dismissSmartSuggestion(suggestion: Suggestion) {
+  async function dismissSmartSuggestion(suggestion: LearnedChecklistSuggestion) {
     const key = `${suggestion.category}:${suggestion.description.trim().toLowerCase()}`;
     setDismissedSuggestions(previous => previous.includes(key) ? previous : [...previous, key]);
     setReviewWarning(false);
     setFeedbackError('');
-    if (form.outcomes.filter(o => o.description.trim()).length > 1) return;
     if (!orgSlug || !jobId || !activityText || !form.workDate) {
       setFeedbackError('This suggestion was hidden, but its learning feedback could not be saved.');
       return;
     }
     try {
-      const response = await fetch(
+      const sources = suggestion.sourceActivities ?? (form.outcomes.filter(o => o.description.trim()).length === 1 ? [activityText] : []);
+      const responses = await Promise.all(sources.map(activity => fetch(
         `/api/jobs/${encodeURIComponent(jobId)}/daily-plans/checklist-learning?orgSlug=${encodeURIComponent(orgSlug)}`,
         {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            workDate: form.workDate, activity: activityText.slice(0, 1200),
-            category: suggestion.category, description: suggestion.description,
-          }),
+          body: JSON.stringify({ workDate: form.workDate, activity: activity.slice(0, 1200),
+            category: suggestion.category, description: suggestion.description }),
         },
-      );
-      if (!response.ok) throw new Error('Unable to record suggestion feedback');
+      )));
+      if (responses.some(response => !response.ok)) throw new Error('Unable to record suggestion feedback');
     } catch {
       setFeedbackError('Suggestion hidden, but learning feedback could not be saved. Please retry later.');
     }
