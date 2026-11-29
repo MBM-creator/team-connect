@@ -17,6 +17,14 @@ export type LearnedChecklistSuggestion = Suggestion & {
   notRequiredStreak: number;
 };
 
+/** Only learn from explicitly linked outcomes, or an unambiguous legacy plan. */
+export function linkedActivities(planActivities: string[], outcomeLinks: unknown): string[] {
+  const links = Array.isArray(outcomeLinks)
+    ? [...new Set(outcomeLinks.filter((link): link is string => typeof link === 'string' && planActivities.includes(link)))]
+    : [];
+  return links.length ? links : planActivities.length === 1 ? planActivities : [];
+}
+
 const STOP_WORDS = new Set([
   'about', 'after', 'before', 'clean', 'complete', 'completed', 'finish', 'finished',
   'from', 'into', 'install', 'installed', 'installation', 'job', 'lay', 'laying',

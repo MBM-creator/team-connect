@@ -176,12 +176,12 @@ export async function loadDailyPlanBundle(
       .order('display_order', { ascending: true }),
     supabaseAdmin
       .from('job_daily_plan_materials')
-      .select('id, description, quantity, display_order, checklist_status, checklist_reason')
+      .select('id, description, quantity, display_order, checklist_status, checklist_reason, outcome_links')
       .eq('daily_plan_id', planId)
       .order('display_order', { ascending: true }),
     supabaseAdmin
       .from('job_daily_plan_equipment')
-      .select('id, description, display_order, checklist_status, checklist_reason')
+      .select('id, description, display_order, checklist_status, checklist_reason, outcome_links')
       .eq('daily_plan_id', planId)
       .order('display_order', { ascending: true }),
     supabaseAdmin
@@ -376,6 +376,7 @@ export async function replaceDailyPlanChildren(
         daily_plan_id: planId,
         description: m.description,
         quantity: m.quantity,
+        outcome_links: m.outcomeLinks.filter(link => parsed.outcomes.some(outcome => outcome.description === link)),
         display_order: m.displayOrder,
         ...previousDecision(oldMaterials.data ?? [], usedMaterials, m.description, m.quantity),
       }))
@@ -390,6 +391,7 @@ export async function replaceDailyPlanChildren(
       parsed.equipment.map((e) => ({
         daily_plan_id: planId,
         description: e.description,
+        outcome_links: e.outcomeLinks.filter(link => parsed.outcomes.some(outcome => outcome.description === link)),
         display_order: e.displayOrder,
         ...previousDecision(oldEquipment.data ?? [], usedEquipment, e.description),
       }))

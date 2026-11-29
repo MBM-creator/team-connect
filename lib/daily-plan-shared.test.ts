@@ -66,6 +66,17 @@ function validBody(overrides: Record<string, unknown> = {}) {
 }
 
 describe('parseDailyPlanUpsertBody', () => {
+  it('preserves and normalises links between checklist items and outcomes', () => {
+    const result = parseDailyPlanUpsertBody(validBody({
+      outcomes: [{ description: 'Paving' }, { description: 'Planting' }],
+      materials: [{ description: 'Adhesive', quantity: '2 bags', outcomeLinks: [' Paving ', 'Paving'] }],
+      equipment: [{ description: 'Wheelbarrow', outcomeLinks: ['Paving', 'Planting'] }],
+    }), { mode: 'create', todayInTimezone: () => '2026-07-20' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.materials[0].outcomeLinks).toEqual(['Paving']);
+    expect(result.data.equipment[0].outcomeLinks).toEqual(['Paving', 'Planting']);
+  });
   it('accepts a valid create payload with one outcome', () => {
     const result = parseDailyPlanUpsertBody(validBody(), {
       mode: 'create',

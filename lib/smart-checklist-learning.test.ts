@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  learnChecklistSuggestions, similarActivity, shouldDisplayLearnedSuggestion, type ChecklistLearningObservation,
+  learnChecklistSuggestions, similarActivity, shouldDisplayLearnedSuggestion, linkedActivities, type ChecklistLearningObservation,
 } from './smart-checklist-learning';
 
 const observation = (
@@ -12,6 +12,13 @@ const observation = (
 });
 
 describe('cross-job Smart Checklist learning', () => {
+  it('only learns item associations explicitly linked in multi-outcome plans', () => {
+    const outcomes = ['Lay bluestone paving', 'Plant shrubs'];
+    expect(linkedActivities(outcomes, ['Lay bluestone paving'])).toEqual(['Lay bluestone paving']);
+    expect(linkedActivities(outcomes, [])).toEqual([]);
+    expect(linkedActivities(outcomes, ['Plant shrubs', 'Lay bluestone paving'])).toEqual(['Plant shrubs', 'Lay bluestone paving']);
+    expect(linkedActivities(['Plant shrubs'], [])).toEqual(['Plant shrubs']);
+  });
   it('only compares meaningfully related activities', () => {
     expect(similarActivity('Lay bluestone paving', 'Bluestone paving courtyard')).toBe(true);
     expect(similarActivity('Install irrigation', 'Lay bluestone paving')).toBe(false);

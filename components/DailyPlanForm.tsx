@@ -29,8 +29,8 @@ type OutcomeRow = {
   sourceCarryForwardId: string | null;
 };
 type CrewRow = { crewMemberName: string; responsibility: string };
-type MaterialRow = { description: string; quantity: string };
-type EquipmentRow = { description: string };
+type MaterialRow = { description: string; quantity: string; outcomeLinks?: string[] };
+type EquipmentRow = { description: string; outcomeLinks?: string[] };
 
 export type DailyPlanFormValues = {
   workDate: string;
@@ -66,11 +66,12 @@ function fromPlan(plan: DailyPlanApi): DailyPlanFormValues {
         ? plan.materials.map((m) => ({
             description: m.description,
             quantity: m.quantity ?? '',
+            outcomeLinks: m.outcomeLinks ?? [],
           }))
         : [],
     equipment:
       plan.equipment.length > 0
-        ? plan.equipment.map((e) => ({ description: e.description }))
+        ? plan.equipment.map((e) => ({ description: e.description, outcomeLinks: e.outcomeLinks ?? [] }))
         : [],
     risksConstraints: plan.risksConstraints ?? '',
     contingencyPlan: plan.contingencyPlan ?? '',
@@ -121,6 +122,15 @@ const btnDanger =
   'min-h-[44px] rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50';
 const btnPrimary =
   'min-h-[44px] rounded-lg bg-sc-euca px-3 py-2 text-sm font-medium text-white hover:bg-sc-euca-hover disabled:opacity-50';
+
+function OutcomeLinks({ outcomes, links, disabled, onChange }: { outcomes: OutcomeRow[]; links: string[]; disabled: boolean; onChange: (links: string[]) => void }) {
+  const options = [...new Set(outcomes.map(o => o.description.trim()).filter(Boolean))];
+  if (options.length <= 1) return null;
+  return <fieldset className="min-w-48 space-y-1 text-sm"><legend className="font-medium">Used for which outcomes?</legend>
+    {options.map(option => <label key={option} className="flex items-center gap-2"><input type="checkbox" disabled={disabled} checked={links.includes(option)} onChange={e => onChange(e.target.checked ? [...links, option] : links.filter(link => link !== option))} />{option}</label>)}
+    <p className="text-gray-500">Leave unchecked for a general item.</p>
+  </fieldset>;
+}
 
 export function DailyPlanForm({
   initial,
@@ -213,6 +223,7 @@ export function DailyPlanForm({
     setDismissedSuggestions(previous => previous.includes(key) ? previous : [...previous, key]);
     setReviewWarning(false);
     setFeedbackError('');
+    if (form.outcomes.filter(o => o.description.trim()).length > 1) return;
     if (!orgSlug || !jobId || !activityText || !form.workDate) {
       setFeedbackError('This suggestion was hidden, but its learning feedback could not be saved.');
       return;
@@ -317,10 +328,11 @@ export function DailyPlanForm({
   }, [showCarryForwardSuggestions, orgSlug, jobId, form.workDate, planId]);
 
   function updateOutcome(index: number, description: string) {
-    setForm((prev) => ({
-      ...prev,
-      outcomes: prev.outcomes.map((o, i) => (i === index ? { ...o, description } : o)),
-    }));
+    setForm((prev) => {
+      const before = prev.outcomes[index]?.description.trim();
+      const rename = <T extends { outcomeLinks?: string[] }>(item: T): T => ({ ...item, outcomeLinks: (item.outcomeLinks ?? []).map(link => link === before ? description.trim() : link).filter(Boolean) });
+      return { ...prev, outcomes: prev.outcomes.map((o, i) => i === index ? { ...o, description } : o), materials: prev.materials.map(rename), equipment: prev.equipment.map(rename) };
+    });
   }
 
   function addOutcome() {
@@ -341,7 +353,8 @@ export function DailyPlanForm({
       const nextConfirm = removed?.sourceCarryForwardId
         ? prev.confirmDuplicateCarryForwardIds.filter((id) => id !== removed.sourceCarryForwardId)
         : prev.confirmDuplicateCarryForwardIds;
-      return { ...prev, outcomes: nextOutcomes, confirmDuplicateCarryForwardIds: nextConfirm };
+      const unlink = <T extends { outcomeLinks?: string[] }>(item: T): T => ({ ...item, outcomeLinks: (item.outcomeLinks ?? []).filter(link => link !== removed?.description.trim()) });
+      return { ...prev, outcomes: nextOutcomes, materials: prev.materials.map(unlink), equipment: prev.equipment.map(unlink), confirmDuplicateCarryForwardIds: nextConfirm };
     });
     setSlotMessage(null);
   }
@@ -425,7 +438,12 @@ export function DailyPlanForm({
           setReviewWarning(true);
           return;
         }
-        onSubmit(form);
+        const activities = form.outcomes.map(outcome => outcome.description.trim()).filter(Boolean);
+        const autoLink = <T extends { outcomeLinks?: string[] }>(item: T): T =>
+          activities.length === 1 && !item.outcomeLinks?.length
+            ? { ...item, outcomeLinks: [activities[0]] }
+            : item;
+        onSubmit({ ...form, materials: form.materials.map(autoLink), equipment: form.equipment.map(autoLink) });
       }}
     >
       <div>
@@ -695,6 +713,7 @@ export function DailyPlanForm({
                   }
                 />
               </div>
+              <OutcomeLinks outcomes={form.outcomes} links={row.outcomeLinks ?? []} disabled={submitting} onChange={links => setForm(prev => ({ ...prev, materials: prev.materials.map((item, i) => i === index ? { ...item, outcomeLinks: links } : item) }))} />
               <button
                 type="button"
                 className={btnDanger}
@@ -744,12 +763,13 @@ export function DailyPlanForm({
                     setForm((prev) => ({
                       ...prev,
                       equipment: prev.equipment.map((eq, i) =>
-                        i === index ? { description: e.target.value } : eq
+                        i === index ? { ...eq, description: e.target.value } : eq
                       ),
                     }))
                   }
                 />
               </div>
+              <OutcomeLinks outcomes={form.outcomes} links={row.outcomeLinks ?? []} disabled={submitting} onChange={links => setForm(prev => ({ ...prev, equipment: prev.equipment.map((item, i) => i === index ? { ...item, outcomeLinks: links } : item) }))} />
               <button
                 type="button"
                 className={btnDanger}
