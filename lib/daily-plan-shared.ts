@@ -34,11 +34,13 @@ export type DailyPlanCrewResponsibilityInput = {
 };
 
 export type DailyPlanMaterialInput = {
+  outcomeLinks?: unknown;
   description?: unknown;
   quantity?: unknown;
 };
 
 export type DailyPlanEquipmentInput = {
+  outcomeLinks?: unknown;
   description?: unknown;
 };
 
@@ -73,12 +75,14 @@ export type ParsedDailyPlanCrewResponsibility = {
 };
 
 export type ParsedDailyPlanMaterial = {
+  outcomeLinks: string[];
   description: string;
   quantity: string | null;
   displayOrder: number;
 };
 
 export type ParsedDailyPlanEquipment = {
+  outcomeLinks: string[];
   description: string;
   displayOrder: number;
 };
@@ -178,6 +182,7 @@ export type DailyPlanCrewResponsibilityApi = {
 export type DailyPlanChecklistStatus = 'pending' | 'loaded' | 'not_required' | 'not_required_for_job';
 
 export type DailyPlanMaterialApi = {
+  outcomeLinks?: string[];
   id: string;
   checklistStatus: DailyPlanChecklistStatus;
   checklistReason: string | null;
@@ -187,6 +192,7 @@ export type DailyPlanMaterialApi = {
 };
 
 export type DailyPlanEquipmentApi = {
+  outcomeLinks?: string[];
   id: string;
   checklistStatus: DailyPlanChecklistStatus;
   checklistReason: string | null;
@@ -576,6 +582,11 @@ function parseCrewResponsibilities(
   return { ok: true, crewResponsibilities };
 }
 
+function parseOutcomeLinks(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((v): v is string => typeof v === 'string').map(v => v.trim()).filter(Boolean))].slice(0, 1000);
+}
+
 function parseMaterials(
   raw: unknown
 ): { ok: true; materials: ParsedDailyPlanMaterial[] } | { ok: false; message: string } {
@@ -596,6 +607,7 @@ function parseMaterials(
       return { ok: false, message: 'Material description is required' };
     }
     materials.push({
+      outcomeLinks: parseOutcomeLinks(item?.outcomeLinks),
       description,
       quantity: quantityRaw || null,
       displayOrder: i + 1,
@@ -619,7 +631,7 @@ function parseEquipment(
     const item = raw[i] as DailyPlanEquipmentInput;
     const description = trimField(item?.description);
     if (!description) continue;
-    equipment.push({ description, displayOrder: i + 1 });
+    equipment.push({ description, outcomeLinks: parseOutcomeLinks(item?.outcomeLinks), displayOrder: i + 1 });
   }
   return { ok: true, equipment };
 }
@@ -844,8 +856,9 @@ export function mapDailyPlanApi(input: {
     display_order: number;
     checklist_status: DailyPlanChecklistStatus;
     checklist_reason: string | null;
+    outcome_links?: string[] | null;
   }>;
-  equipment: Array<{ id: string; description: string; display_order: number; checklist_status: DailyPlanChecklistStatus; checklist_reason: string | null }>;
+  equipment: Array<{ id: string; description: string; display_order: number; checklist_status: DailyPlanChecklistStatus; checklist_reason: string | null; outcome_links?: string[] | null }>;
   replacementOutcomes?: DailyPlanReplacementOutcomeDbRow[];
   changes?: DailyPlanChangeDbRow[];
   outcomeEvents?: DailyPlanOutcomeEventDbRow[];
@@ -929,6 +942,7 @@ export function mapDailyPlanApi(input: {
         id: m.id,
         description: m.description,
         quantity: m.quantity,
+        outcomeLinks: m.outcome_links ?? [],
         checklistStatus: m.checklist_status,
         checklistReason: m.checklist_reason,
         displayOrder: m.display_order,
@@ -938,6 +952,7 @@ export function mapDailyPlanApi(input: {
       .map((e) => ({
         id: e.id,
         description: e.description,
+        outcomeLinks: e.outcome_links ?? [],
         checklistStatus: e.checklist_status,
         checklistReason: e.checklist_reason,
         displayOrder: e.display_order,

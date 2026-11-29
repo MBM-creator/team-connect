@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  learnChecklistSuggestions, similarActivity, shouldDisplayLearnedSuggestion, type ChecklistLearningObservation,
+  learnChecklistSuggestions, similarActivity, shouldDisplayLearnedSuggestion, linkedActivities, type ChecklistLearningObservation,
 } from './smart-checklist-learning';
 
 const observation = (
@@ -12,6 +12,18 @@ const observation = (
 });
 
 describe('cross-job Smart Checklist learning', () => {
+  it('only learns item associations explicitly linked in multi-outcome plans', () => {
+    const outcomes = ['Lay bluestone paving', 'Plant shrubs'];
+    expect(linkedActivities(outcomes, ['Lay bluestone paving'])).toEqual(['Lay bluestone paving']);
+    expect(linkedActivities(outcomes, [])).toEqual([]);
+    expect(linkedActivities(outcomes, ['Plant shrubs', 'Lay bluestone paving'])).toEqual(['Plant shrubs', 'Lay bluestone paving']);
+    expect(linkedActivities(['Plant shrubs'], [])).toEqual(['Plant shrubs']);
+  });
+  it('can learn from earlier work on the current job when the caller supplies dated history', () => {
+    const history = [observation('current-job', 'loaded', 'Diamond blade')];
+    expect(learnChecklistSuggestions('Lay bluestone paving', [], history, 'current-job', true)
+      .find(item => item.description === 'Diamond blade')?.learning).toBe('previously_loaded');
+  });
   it('only compares meaningfully related activities', () => {
     expect(similarActivity('Lay bluestone paving', 'Bluestone paving courtyard')).toBe(true);
     expect(similarActivity('Install irrigation', 'Lay bluestone paving')).toBe(false);
@@ -73,6 +85,13 @@ describe('cross-job Smart Checklist learning', () => {
     expect(Array.from({length: 80}, (_, n) => shouldDisplayLearnedSuggestion(
       wetSaw, `job-${n}`, '2026-11-19',
     )).filter(Boolean).length).toBeLessThan(40);
+  });
+
+  it('counts three rejected days on the same job towards the rejection streak', () => {
+    const history = ['2026-11-10', '2026-11-11', '2026-11-12'].map(date =>
+      observation('same-job', 'not_required', 'Wet saw', date));
+    expect(learnChecklistSuggestions('Lay bluestone paving', [], history, 'same-job', true)
+      .find(item => item.description === 'Wet saw')).toMatchObject({ notRequiredStreak: 3, learning: 'often_not_required' });
   });
 
   it('resets the consecutive rejection streak when an item is loaded', () => {

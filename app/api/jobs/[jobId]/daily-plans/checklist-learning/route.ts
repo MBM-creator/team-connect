@@ -3,7 +3,7 @@ import { guardStaffApi } from '@/lib/guard-staff-api';
 import { validateJobForOrg } from '@/lib/job-org-validation';
 import { isValidReportDate } from '@/lib/report-date';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { learnChecklistSuggestions, type ChecklistLearningObservation } from '@/lib/smart-checklist-learning';
+import { learnChecklistSuggestions, linkedActivities, type ChecklistLearningObservation } from '@/lib/smart-checklist-learning';
 import type { ChecklistStatus } from '@/lib/smart-checklist';
 
 export const runtime = 'nodejs';
@@ -13,6 +13,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const orgSlug = request.nextUrl.searchParams.get('orgSlug') ?? '';
   const workDate = request.nextUrl.searchParams.get('workDate') ?? '';
   const activity = (request.nextUrl.searchParams.get('activity') ?? '').trim();
+  const rawActivities = request.nextUrl.searchParams.get('activities');
+  let activities = activity ? [activity] : [];
+  if (rawActivities) {
+    try {
+      const parsed: unknown = JSON.parse(rawActivities);
+      if (!Array.isArray(parsed) || rawActivities.length > 5000 || parsed.length > 1000 ||
+          parsed.some(item => typeof item !== 'string' || item.length > 1200)) throw new Error('invalid activities');
+      activities = [...new Set((parsed as string[]).map(item => item.trim()).filter(Boolean))];
+    } catch {
+      return NextResponse.json({ ok: false, message: 'Invalid activities' }, { status: 400 });
+    }
+  }
   const auth = await guardStaffApi(orgSlug);
   if (auth instanceof NextResponse) return auth;
   const validated = await validateJobForOrg(jobId, orgSlug, 'smart-checklist-learning');
@@ -22,12 +34,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (!activity) return NextResponse.json({ ok: true, suggestions: [], comparedJobs: 0 });
 
-  // Strict tenant scope is applied BEFORE reading child items, and the current job
-  // is excluded. Date scope prevents later work from influencing an earlier plan.
+  // Strict tenant scope is applied BEFORE reading child items. Date scope prevents
+  // current or future work from influencing an earlier plan, including this job.
   const plans = await supabaseAdmin.from('job_daily_plans')
     .select('id,job_id,work_date,jobs!inner(organisation_id)')
     .eq('jobs.organisation_id', validated.organisationId)
-    .neq('job_id', jobId)
     .lt('work_date', workDate)
     .order('work_date', { ascending: false }).limit(150);
   if (plans.error) {
@@ -40,15 +51,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const [outcomes, equipment, materials, dismissed] = await Promise.all([
     supabaseAdmin.from('job_daily_plan_outcomes').select('daily_plan_id,description').in('daily_plan_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
     supabaseAdmin.from('job_daily_plan_equipment')
-      .select('daily_plan_id,description,checklist_status').in('daily_plan_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000'])
+      .select('daily_plan_id,description,checklist_status,outcome_links').in('daily_plan_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000'])
       .neq('checklist_status', 'pending'),
     supabaseAdmin.from('job_daily_plan_materials')
-      .select('daily_plan_id,description,checklist_status').in('daily_plan_id', ids)
+      .select('daily_plan_id,description,checklist_status,outcome_links').in('daily_plan_id', ids)
       .neq('checklist_status', 'pending'),
     supabaseAdmin.from('job_daily_plan_suggestion_feedback')
       .select('job_id,work_date,activity,category,description')
       .eq('organisation_id', validated.organisationId)
-      .neq('job_id', jobId).lt('work_date', workDate)
+      .lt('work_date', workDate)
       .order('work_date', { ascending: false }).limit(300),
   ]);
   if (outcomes.error || equipment.error || materials.error || dismissed.error) {
@@ -69,21 +80,41 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     for (const record of records) {
       const plan = byPlan.get(record.daily_plan_id);
       if (!plan) continue;
-      observations.push({
-        jobId: plan.job_id, workDate: plan.work_date,
-        activity: (activityByPlan.get(plan.id) ?? []).join(' '),
+      const planActivities = activityByPlan.get(plan.id) ?? [];
+      const activities = linkedActivities(planActivities, record.outcome_links);
+      for (const linkedActivity of activities) observations.push({
+        jobId: plan.job_id, workDate: plan.work_date, activity: linkedActivity,
         category: kind, description: record.description, status: record.checklist_status as ChecklistStatus,
       });
     }
   }
   for (const record of dismissed.data ?? []) {
+    // Older feedback may contain all outcomes concatenated. Only use feedback
+    // that identifies one actual outcome, so it cannot teach false links.
+    const matchingPlan = historyPlans.find(plan => plan.job_id === record.job_id && plan.work_date === record.work_date);
+    if (!matchingPlan || !(activityByPlan.get(matchingPlan.id) ?? []).includes(record.activity)) continue;
     observations.push({
       jobId: record.job_id, workDate: record.work_date,
       activity: record.activity, category: record.category as 'tool' | 'material',
       description: record.description, status: 'not_required',
     });
   }
-  const suggestions = learnChecklistSuggestions(activity, [], observations, jobId);
+  const merged = new Map<string, ReturnType<typeof learnChecklistSuggestions>[number]>();
+  for (const current of activities) {
+    for (const suggestion of learnChecklistSuggestions(current, [], observations, jobId, true)) {
+      const key = `${suggestion.category}:${suggestion.description.trim().toLowerCase()}`;
+      const previous = merged.get(key);
+      if (!previous) merged.set(key, { ...suggestion, sourceActivities: [current] });
+      else {
+        previous.sourceActivities = [...(previous.sourceActivities ?? []), current];
+        if (suggestion.loadedJobs > previous.loadedJobs) {
+          const sourceActivities = previous.sourceActivities;
+          merged.set(key, { ...suggestion, sourceActivities });
+        }
+      }
+    }
+  }
+  const suggestions = [...merged.values()];
   return NextResponse.json({
     ok: true, suggestions,
     comparedJobs: new Set(observations.map(item => item.jobId)).size,
