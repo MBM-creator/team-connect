@@ -22,12 +22,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (!activity) return NextResponse.json({ ok: true, suggestions: [], comparedJobs: 0 });
 
-  // Strict tenant scope is applied BEFORE reading child items, and the current job
-  // is excluded. Date scope prevents later work from influencing an earlier plan.
+  // Strict tenant scope is applied BEFORE reading child items. Date scope prevents
+  // current or future work from influencing an earlier plan, including this job.
   const plans = await supabaseAdmin.from('job_daily_plans')
     .select('id,job_id,work_date,jobs!inner(organisation_id)')
     .eq('jobs.organisation_id', validated.organisationId)
-    .neq('job_id', jobId)
     .lt('work_date', workDate)
     .order('work_date', { ascending: false }).limit(150);
   if (plans.error) {
@@ -48,7 +47,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     supabaseAdmin.from('job_daily_plan_suggestion_feedback')
       .select('job_id,work_date,activity,category,description')
       .eq('organisation_id', validated.organisationId)
-      .neq('job_id', jobId).lt('work_date', workDate)
+      .lt('work_date', workDate)
       .order('work_date', { ascending: false }).limit(300),
   ]);
   if (outcomes.error || equipment.error || materials.error || dismissed.error) {
@@ -88,7 +87,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       description: record.description, status: 'not_required',
     });
   }
-  const suggestions = learnChecklistSuggestions(activity, [], observations, jobId);
+  const suggestions = learnChecklistSuggestions(activity, [], observations, jobId, true);
   return NextResponse.json({
     ok: true, suggestions,
     comparedJobs: new Set(observations.map(item => item.jobId)).size,

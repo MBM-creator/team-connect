@@ -50,7 +50,7 @@ function key(category: string, description: string) {
 }
 
 /**
- * Positive evidence is only explicit Loaded decisions from comparable work on OTHER jobs.
+ * Positive evidence is only explicit Loaded decisions from comparable work.
  * 'Not required for this particular job' is deliberately excluded from all cross-job scoring.
  * General Not required reduces priority but never permanently removes an item.
  * Multiple days of one job count only once, with the newest decision taking precedence.
@@ -60,13 +60,17 @@ export function learnChecklistSuggestions(
   existingDescriptions: string[],
   observations: ChecklistLearningObservation[],
   currentJobId: string,
+  includeCurrentJob = false,
 ): LearnedChecklistSuggestion[] {
   const known = new Set(existingDescriptions.map(value => value.trim().toLowerCase()));
   const latestByJobAndItem = new Map<string, ChecklistLearningObservation>();
+  const decisionsByJobDayAndItem = new Map<string, ChecklistLearningObservation>();
   for (const item of [...observations].sort((a, b) => b.workDate.localeCompare(a.workDate))) {
-    if (item.jobId === currentJobId || !similarActivity(activity, item.activity)) continue;
+    if ((!includeCurrentJob && item.jobId === currentJobId) || !similarActivity(activity, item.activity)) continue;
     const signature = `${item.jobId}:${key(item.category, item.description)}`;
     if (!latestByJobAndItem.has(signature)) latestByJobAndItem.set(signature, item);
+    const daySignature = `${signature}:${item.workDate}`;
+    if (!decisionsByJobDayAndItem.has(daySignature)) decisionsByJobDayAndItem.set(daySignature, item);
   }
   const sequences = new Map<string, ChecklistLearningObservation[]>();
   for (const item of latestByJobAndItem.values()) {
@@ -81,12 +85,15 @@ export function learnChecklistSuggestions(
   }>();
   for (const [signature, records] of sequences) {
     const ordered = records.sort((a, b) => b.workDate.localeCompare(a.workDate));
-    const streak = ordered.findIndex(item => item.status === 'loaded');
+    const decisions = [...decisionsByJobDayAndItem.values()]
+      .filter(item => key(item.category, item.description) === signature && (item.status === 'loaded' || item.status === 'not_required'))
+      .sort((a, b) => b.workDate.localeCompare(a.workDate));
+    const streak = decisions.findIndex(item => item.status === 'loaded');
     totals.set(signature, {
       category: ordered[0].category, description: ordered[0].description,
       loaded: ordered.filter(item => item.status === 'loaded').length,
       notRequired: ordered.filter(item => item.status === 'not_required').length,
-      streak: streak === -1 ? ordered.length : streak,
+      streak: streak === -1 ? decisions.length : streak,
     });
   }
 
@@ -102,7 +109,7 @@ export function learnChecklistSuggestions(
       learning: discouraged ? 'often_not_required' as const :
         loadedJobs > 0 ? 'previously_loaded' as const : 'standard' as const,
       why: discouraged
-        ? `${suggestion.why}. Not required on ${notRequiredStreak} consecutive comparable jobs; shown occasionally as a reminder.`
+        ? `${suggestion.why}. Not required ${notRequiredStreak} times in a row on comparable work; shown occasionally as a reminder.`
         : loadedJobs > 0
           ? `${suggestion.why}. Loaded on ${loadedJobs} comparable job(s).`
           : suggestion.why,
@@ -117,7 +124,7 @@ export function learnChecklistSuggestions(
       category: history.category,
       description: history.description,
       why: `Loaded on ${history.loaded} comparable job(s)` +
-        (discouraged ? `; rejected on the last ${history.streak} comparable jobs. Occasional reminder.` : '.'),
+        (discouraged ? `; rejected ${history.streak} times in a row on comparable work. Occasional reminder.` : '.'),
       learning: discouraged ? 'often_not_required' : 'previously_loaded',
       loadedJobs: history.loaded,
       notRequiredJobs: history.notRequired,
