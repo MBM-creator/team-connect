@@ -123,7 +123,6 @@ function OutcomeStatusDetails({
 function StatusActionButtons({
   canAct,
   status,
-  onStart,
   onComplete,
   onNotCompleted,
   onChangePlan,
@@ -131,7 +130,6 @@ function StatusActionButtons({
 }: {
   canAct: boolean;
   status: string;
-  onStart: () => void;
   onComplete: () => void;
   onNotCompleted: () => void;
   onChangePlan?: () => void;
@@ -144,16 +142,6 @@ function StatusActionButtons({
 
   return (
     <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-      {status === 'planned' && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onStart}
-          className="min-h-[44px] rounded-lg bg-[#698F00] px-4 py-3 text-sm font-medium text-white hover:bg-[#5a7d00] disabled:opacity-60"
-        >
-          Start
-        </button>
-      )}
       <button
         type="button"
         disabled={busy}
@@ -429,9 +417,6 @@ function BaselineOutcomeCard({
           canAct={canAct}
           status={outcome.executionStatus}
           busy={status.busy}
-          onStart={() =>
-            void status.postStatus(outcome.id, outcome.executionStatus, 'in_progress')
-          }
           onComplete={() => status.setMode('complete')}
           onNotCompleted={() => status.setMode('not_completed')}
           onChangePlan={changeForCancel}
@@ -516,9 +501,6 @@ function ReplacementOutcomeCard({
           canAct={canAct}
           status={outcome.executionStatus}
           busy={status.busy}
-          onStart={() =>
-            void status.postStatus(outcome.id, outcome.executionStatus, 'in_progress')
-          }
           onComplete={() => status.setMode('complete')}
           onNotCompleted={() => status.setMode('not_completed')}
         />
