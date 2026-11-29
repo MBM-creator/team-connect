@@ -216,17 +216,6 @@ export default function JobsListPage() {
     return 1;
   }
 
-  function isTestJob(job: Job): boolean {
-    const name = normalise(job.name);
-    const title = normalise(job.cc_project_title_snapshot);
-    const client = normalise(job.cc_client_name_snapshot);
-    return /^test(?:\s|$)/.test(name) || /^test(?:\s|$)/.test(title) || /^test client/.test(client);
-  }
-
-  function isTestProject(project: CcProject): boolean {
-    return /^test(?:\s|$)/.test(normalise(project.project_title)) || /^test client/.test(normalise(project.client_name));
-  }
-
   function compareByDateDesc(a: string, b: string): number {
     const aTime = new Date(a).getTime();
     const bTime = new Date(b).getTime();
@@ -237,8 +226,6 @@ export default function JobsListPage() {
     const byKey = new Map<string, Job>();
 
     for (const job of jobs) {
-      if (isTestJob(job)) continue;
-
       const project = ccProjectForJob(job);
       const projectId = project?.project_id ?? job.cc_project_id ?? null;
       const titleKey = normalise(project?.project_title ?? job.cc_project_title_snapshot ?? job.name);
@@ -296,7 +283,6 @@ export default function JobsListPage() {
   const availableCcProjects = useMemo(() => {
     return ccProjects
       .filter((project) => {
-        if (isTestProject(project)) return false;
         if (visibleCcProjectIds.has(project.project_id)) return false;
         return !visibleLegacyTitleKeys.has(normalise(project.project_title));
       })
