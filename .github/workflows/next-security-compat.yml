@@ -1,0 +1,30 @@
+name: Next security compatibility
+on:
+  push:
+    branches: [security/next-16-4-5-compat]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          check-latest: true
+      - run: node --version && npm --version
+      - name: Check registry metadata and resolve candidate lockfile
+        run: |
+          npm view next@16.4.5 engines peerDependencies --json
+          npm view eslint-config-next@16.4.5 engines peerDependencies --json
+          npm pkg set dependencies.next=16.4.5 devDependencies.eslint-config-next=16.4.5
+          npm install --package-lock-only --ignore-scripts --engine-strict --strict-peer-deps
+      - run: npm ci --engine-strict --strict-peer-deps
+      - run: npm run typecheck
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: security-upgrade-lockfile
+          path: package-lock.json
+      - run: npm run build
