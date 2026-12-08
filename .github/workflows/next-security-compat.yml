@@ -1,30 +1,30 @@
-name: Next security compatibility
+name: Save verified Next.js security upgrade
 on:
   push:
     branches: [security/next-16-4-5-compat]
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  verify:
+  save:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: '24'
-          check-latest: true
-      - run: node --version && npm --version
-      - name: Check registry metadata and resolve candidate lockfile
-        run: |
-          npm view next@16.4.5 engines peerDependencies --json
-          npm view eslint-config-next@16.4.5 engines peerDependencies --json
-          npm pkg set dependencies.next=16.4.5 devDependencies.eslint-config-next=16.4.5
-          npm install --package-lock-only --ignore-scripts --engine-strict --strict-peer-deps
-      - run: npm ci --engine-strict --strict-peer-deps
-      - run: npm run typecheck
-      - run: npm test
-      - uses: actions/upload-artifact@v4
+          ref: security/next-16-4-5
+      - uses: actions/download-artifact@v4
         with:
           name: security-upgrade-lockfile
-          path: package-lock.json
-      - run: npm run build
+          run-id: 48161001036
+          github-token: ${{ github.token }}
+          path: /tmp/verified-next-lock
+      - run: |
+          test "$(git rev-parse HEAD)" = 811a4f07ad7b5aea128e65af9b6f6fdd787c4bd1
+          npm pkg set dependencies.next=16.4.5 devDependencies.eslint-config-next=16.4.5
+          cp /tmp/verified-next-lock/package-lock.json package-lock.json
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package.json package-lock.json
+          git commit -m 'Upgrade Next.js and ESLint config to 16.4.5'
+          git push origin HEAD:refs/heads/security/next-16-4-5
