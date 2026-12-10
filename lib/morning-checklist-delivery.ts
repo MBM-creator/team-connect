@@ -58,6 +58,15 @@ export async function loadMorningChecklists(db: SupabaseClient, workDate: string
   return buildMorningChecklists(sources, staff.data ?? [], workDate, origin);
 }
 
+export async function currentChecklistEmail(db: SupabaseClient, workDate: string, staffId: string, origin: string) {
+  const [all, pending] = await Promise.all([
+    loadMorningChecklists(db, workDate, origin, false),
+    loadMorningChecklists(db, workDate, origin, true),
+  ]);
+  return { hasSource: all.some(email => email.staffId === staffId),
+    pending: pending.find(email => email.staffId === staffId) };
+}
+
 export async function queueMorningChecklists(db: SupabaseClient, workDate: string, origin: string) {
   const from = process.env.RESEND_FROM_EMAIL?.trim();
   if (!from) throw new Error('Checklist email sender is not configured');
@@ -113,10 +122,15 @@ export async function sendChecklistQueue(db: SupabaseClient, table: string, rows
     if (!claim.data) continue;
     try {
       // Recheck after claiming, so confirmation suppresses even a queued follow-up.
-      const parent = await db.from('morning_checklist_emails').select('loaded_at')
+      const parent = await db.from('morning_checklist_emails').select('loaded_at,work_date')
         .eq('id', row.checklist_email_id ?? row.id).eq('staff_profile_id', row.staff_profile_id).maybeSingle();
       if (parent.error) throw new Error('Checklist loaded status lookup failed');
       if (!parent.data || parent.data.loaded_at) continue;
+      if (parent.data.work_date) {
+        const live = await currentChecklistEmail(db, parent.data.work_date, row.staff_profile_id,
+          row.confirmation_url ? new URL(row.confirmation_url).origin : 'https://team.invalid');
+        if (live.hasSource && !live.pending) continue;
+      }
       const result = await resend.emails.send({ from: row.sender, to: [row.recipient],
         subject: row.subject, text: row.body_text,
         ...(row.confirmation_url ? { html: loadingEmailHtml(row.body_text, row.confirmation_url) } : {}),
