@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { loadingEmailHtml, loadingListUrl } from '@/lib/loading-list';
 import { buildMorningChecklists, previousWorkingDate, type ChecklistSource } from '@/lib/morning-checklist';
 
-export async function loadMorningChecklists(db: SupabaseClient, workDate: string, origin: string) {
+export async function loadMorningChecklists(db: SupabaseClient, workDate: string, origin: string, pendingOnly = true) {
   const [plans, notes, staff] = await Promise.all([
-    db.from('job_daily_plans').select('id,job_id,created_by_staff_profile_id,general_notes,job_daily_plan_equipment(description,display_order),job_daily_plan_materials(description,quantity,display_order)')
+    db.from('job_daily_plans').select('id,job_id,created_by_staff_profile_id,general_notes,job_daily_plan_equipment(description,display_order,checklist_status),job_daily_plan_materials(description,quantity,display_order,checklist_status)')
       .eq('work_date', workDate).neq('status', 'completed').order('id').limit(1000),
     db.from('job_daily_site_updates').select('id,job_id,author_staff_profile_id,notes_for_tomorrow,submitted_at')
       .eq('report_date', previousWorkingDate(workDate)).eq('submission_status', 'submitted')
@@ -34,9 +34,15 @@ export async function loadMorningChecklists(db: SupabaseClient, workDate: string
   for (const plan of plans.data ?? []) {
     const job = context(plan.job_id);
     if (!job) continue;
+    const equipment = plan.job_daily_plan_equipment;
+    const materials = plan.job_daily_plan_materials;
+    const outstandingEquipment = equipment.filter(e => !pendingOnly || e.checklist_status === 'pending');
+    const outstandingMaterials = materials.filter(m => !pendingOnly || m.checklist_status === 'pending');
+    if (pendingOnly && equipment.length + materials.length > 0 &&
+        !outstandingEquipment.length && !outstandingMaterials.length) continue;
     sources.push({ ...job, creatorId: plan.created_by_staff_profile_id, kind: 'plan', notes: plan.general_notes,
-      equipment: [...plan.job_daily_plan_equipment].sort((a, b) => a.display_order - b.display_order).map(e => e.description),
-      materials: [...plan.job_daily_plan_materials].sort((a, b) => a.display_order - b.display_order)
+      equipment: [...outstandingEquipment].sort((a, b) => a.display_order - b.display_order).map(e => e.description),
+      materials: [...outstandingMaterials].sort((a, b) => a.display_order - b.display_order)
         .map(m => `${m.description}${m.quantity ? ` (${m.quantity})` : ''}`),
     });
   }
