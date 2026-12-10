@@ -15,8 +15,11 @@ function database() {
       recipient: 'owner@example.com', sender: 'Team <team@example.com>', subject: 'Saturday tools',
       body_text: 'Bring wet saw', confirmation_url: null, status: 'sent', loaded_at: null,
       created_at: '2026-11-07T00:00:00Z', updated_at: '2026-11-07T00:00:00Z' }],
-    staff_profiles: [{ id: 'owner', email: 'owner@example.com', active: true, organisations: { slug: 'mbm' } }],
+    staff_profiles: [{ id: 'owner', org_id: 'org', email: 'owner@example.com', active: true, organisations: { slug: 'mbm' } }],
     loading_checklist_reminders: [],
+    job_daily_plans: [],
+    job_daily_site_updates: [],
+    jobs: [],
   };
   const db = { from(table: string) {
     let filters: Array<(r: Row) => boolean> = [];
@@ -30,6 +33,8 @@ function database() {
       neq(key: string, value: unknown) { filters.push(r => r[key] !== value); return query; },
       is(key: string, value: unknown) { filters.push(r => r[key] === value); return query; },
       lte(key: string, value: string) { filters.push(r => r[key] <= value); return query; },
+      in(key: string, values: unknown[]) { filters.push(r => values.includes(r[key])); return query; },
+      not(key: string, operator: string, value: unknown) { if (operator === 'is') filters.push(r => r[key] !== value); return query; },
       lt(key: string, value: string) { filters.push(r => r[key] < value); return query; },
       update(value: Row) { mutation = value; return query; },
       upsert(value: Row | Row[], options: { onConflict: string }) {
@@ -74,6 +79,21 @@ describe('loading reminder lifecycle', () => {
     expect(send.mock.calls[0][0].to).toEqual(['owner@example.com']);
     expect(await run(db, '2026-11-09T08:30')).toEqual({ sent: 1, failed: 0 });
     expect(tables.loading_checklist_reminders).toHaveLength(2);
+  });
+  it('does not remind when all saved daily plan items are resolved', async () => {
+    const { db, tables } = database();
+    tables.jobs.push({ id: 'job', name: 'Garden', organisation_id: 'org', organisations: { slug: 'mbm' }, hidden_from_qa_at: null });
+    tables.job_daily_plans.push({ id: 'plan', job_id: 'job', work_date: '2026-11-07', status: 'draft',
+      created_by_staff_profile_id: 'owner', general_notes: null,
+      job_daily_plan_equipment: [{ description: 'Wet saw', display_order: 0, checklist_status: 'loaded' }],
+      job_daily_plan_materials: [{ description: 'Sand', display_order: 0, checklist_status: 'not_required' }] });
+    expect(await run(db)).toEqual({ sent: 0, failed: 0 });
+    expect(send).not.toHaveBeenCalled();
+    tables.job_daily_plans[0].job_daily_plan_equipment.push({ description: 'Drill', display_order: 1, checklist_status: 'pending' });
+    expect(await run(db, '2026-11-09T08:30')).toEqual({ sent: 1, failed: 0 });
+    expect(send.mock.calls[0][0].text).toContain('Drill');
+    expect(send.mock.calls[0][0].text).not.toContain('Wet saw');
+    expect(send.mock.calls[0][0].text).not.toContain('Sand');
   });
   it('stops immediately after the creator confirms loading', async () => {
     const { db, tables } = database();
