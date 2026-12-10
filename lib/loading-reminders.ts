@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadingListUrl, reminderSubject } from '@/lib/loading-list';
-import { sendChecklistQueue } from '@/lib/morning-checklist-delivery';
+import { currentChecklistEmail, sendChecklistQueue } from '@/lib/morning-checklist-delivery';
 
 export async function deliverLoadingReminders(
   db: SupabaseClient, workDate: string, origin: string, slot: string, morning: boolean,
@@ -19,12 +19,14 @@ export async function deliverLoadingReminders(
     if (staff.error) throw new Error('Reminder recipient lookup failed');
     const org = staff.data?.organisations as unknown as { slug: string } | null;
     if (!staff.data?.active || staff.data.email.trim() !== list.recipient || !org?.slug) continue;
+    const live = await currentChecklistEmail(db, list.work_date, list.staff_profile_id, origin);
+    if (live.hasSource && !live.pending) continue;
     const url = list.confirmation_url ?? loadingListUrl(origin, org.slug, list.id);
     const queued = await db.from('loading_checklist_reminders').upsert({
       checklist_email_id: list.id, staff_profile_id: list.staff_profile_id, slot,
       recipient: list.recipient, sender: list.sender, confirmation_url: url,
       subject: reminderSubject(list.subject, workDate),
-      body_text: `This list has not been marked as loaded.\n\n${list.body_text}\n\nConfirm this list is loaded: ${url}`,
+      body_text: `This list has not been marked as loaded.\n\n${live.pending?.text ?? list.body_text}\n\nConfirm this list is loaded: ${url}`,
     }, { onConflict: 'checklist_email_id,slot', ignoreDuplicates: true });
     if (queued.error) throw new Error(`Reminder queue failed: ${queued.error.code}`);
   }
