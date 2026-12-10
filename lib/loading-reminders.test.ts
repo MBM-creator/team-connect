@@ -95,6 +95,17 @@ describe('loading reminder lifecycle', () => {
     expect(send.mock.calls[0][0].text).not.toContain('Wet saw');
     expect(send.mock.calls[0][0].text).not.toContain('Sand');
   });
+  it('keeps standalone notes outstanding until explicitly confirmed', async () => {
+    const { db, tables } = database();
+    tables.jobs.push({ id: 'job', name: 'Garden', organisation_id: 'org', organisations: { slug: 'mbm' }, hidden_from_qa_at: null });
+    tables.job_daily_site_updates.push({ id: 'note', job_id: 'job', author_staff_profile_id: 'owner',
+      report_date: '2026-11-06', submission_status: 'submitted', voided_at: null,
+      notes_for_tomorrow: 'Collect gate key', submitted_at: '2026-11-06T06:00:00Z' });
+    expect(await run(db)).toEqual({ sent: 1, failed: 0 });
+    expect(send.mock.calls[0][0].text).toContain('Collect gate key');
+    tables.morning_checklist_emails[0].loaded_at = '2026-11-08T20:31:00Z';
+    expect(await run(db, '2026-11-09T08:30')).toEqual({ sent: 0, failed: 0 });
+  });
   it('stops immediately after the creator confirms loading', async () => {
     const { db, tables } = database();
     await run(db);
