@@ -32,6 +32,15 @@ jobs:
       - name: Regression tests
         if: always()
         run: npm test
+      - name: Production build
+        run: npm run build
       - name: Lockfile diff
         if: always()
         run: git diff --stat
+      - name: Capture resolved lockfile
+        if: always()
+        run: |
+          echo 'LOCKFILE_BEGIN'
+          base64 -w 0 package-lock.json
+          echo
+          echo 'LOCKFILE_END'
