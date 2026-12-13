@@ -1,0 +1,40 @@
+name: Isolated static security analysis
+
+on:
+  push:
+    branches: ['security/audit-20261213']
+    paths: ['.github/workflows/isolated-static-security.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep Community Edition
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned community scanner
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/python" -m pip install --disable-pip-version-check "semgrep==1.181.0"
+      # Download public rules; do not send source or metrics to Semgrep's platform.
+      # Findings and scanner errors fail CI without GitHub Code Security licensing.
+      - name: Scan source
+        env:
+          SEMGREP_SEND_METRICS: 'off'
+        run: |
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan \
+            --oss-only --config p/ci --metrics=off --disable-version-check \
+            --error --strict --text --sarif-output="$RUNNER_TEMP/semgrep.sarif" .
+      - name: Retain scan report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: semgrep-report
+          path: ${{ runner.temp }}/semgrep.sarif
+          if-no-files-found: warn
+          retention-days: 7
