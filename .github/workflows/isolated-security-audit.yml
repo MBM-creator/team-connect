@@ -3,7 +3,7 @@ on:
   push:
     branches: ['security/audit-20261213']
 permissions:
-  contents: write
+  contents: read
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -11,13 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
       - run: node --version
-      - name: Resolve security updates
-        run: npm install --package-lock-only --ignore-scripts && npm audit fix --package-lock-only --ignore-scripts
       - name: Production audit
         run: npm audit --omit=dev
       - name: Full audit
@@ -37,12 +35,3 @@ jobs:
       - name: Lockfile diff
         if: success()
         run: git diff --stat
-      - name: Commit verified lockfile
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Persist verified security lockfile"
-            git push origin HEAD:refs/heads/security/audit-20261213
-          fi
