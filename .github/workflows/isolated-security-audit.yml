@@ -17,7 +17,7 @@ jobs:
           node-version: '24.24.0'
       - run: node --version
       - name: Resolve security updates
-        run: npm install --package-lock-only --ignore-scripts --legacy-peer-deps && npm audit fix --package-lock-only --ignore-scripts --legacy-peer-deps || test -f package-lock.json
+        run: npm install --package-lock-only --ignore-scripts && npm audit fix --package-lock-only --ignore-scripts || test -f package-lock.json
       - name: Production audit
         run: npm audit --omit=dev
       - name: Full audit
@@ -25,10 +25,12 @@ jobs:
         run: npm audit --include=dev
       - name: Install resolved dependencies
         if: always()
-        run: npm ci --legacy-peer-deps
+        run: npm ci
       - name: Typecheck
+        if: always()
         run: npm run typecheck
       - name: Regression tests
+        if: always()
         run: npm test
       - name: Lockfile diff
         if: always()
