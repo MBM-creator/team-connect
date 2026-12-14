@@ -3,7 +3,7 @@ No production deployment, financial writes, genuine notifications, production da
 | Stage | Status |
 |---|---|
 | A Authentication and tenant isolation | In progress |
-| B Actual production Node runtime | Not started |
+| B Actual production Node runtime | Blocked: managed provider patch level |
 | C Financial integration security | Not started |
 | D Hosted infrastructure | Not started |
 | E Pre-production verification | Not started |
@@ -56,3 +56,19 @@ Repair commit: 74cd3bb3ab188144aa484f8e56cab63190d703c3. Eight API tests: de3ccf
 Status: repaired, fresh CI pending.
 SEC-TC-A-002 verification: 49371040685 passed typecheck and 321 tests/32 files, including all new report guards and six draft-helper cases. Repair remains undeployed.
 Inventory: all 64 API route source files materialised for full auth-boundary review; remaining unguarded auth/forgot-password route is intentionally public and requires abuse-control review in Stage D.
+
+## Checkpoint — 15 December 2026
+SEC-TC-A-003 final integration verification: run 49373676870 at c3250b3c98f266a0fd821c9cc0067e8608b9604a PASS. Real Auth rejected missing/forged/signed-expired/revoked credentials; unauthorised direct video creation and foreign-path signed replay denied; exact-path signed TUS completed; duplicate overwrite rejected at completion and original bytes preserved; 71/71 populated database assertions PASS; isolated stack stopped.
+SEC-TC-A-004 test fixture was corrected in 399cd1457042e919f234d4dd754438685778ae4d. Full application regression passed 341 tests / 34 files, with typecheck/build and zero dependency vulnerabilities.
+Compatibility run 49376065477 at a74d5e93619632cd737a498b1a1b4a3861205e8f passed clean installs, typecheck, all 341 regressions and builds on Node 22.24.0, 24.24.0 and 26.15.0.
+Real fresh Vercel previews nevertheless returned:
+- 24.x: 24.22.3, dpl_BpbRtPYkdvEeYewzExuVsct5x1nm.
+- 26.x: 26.13.1, dpl_CqS8SkvZhTzbDCLDu7tW16zn7mRd.
+- 22.x: 22.23.5, dpl_37iVQXhdsgKnQ4YMmF57RhSMEicB.
+All are below the published 9 December upstream security releases. Vercel owns minor/patch selection.
+Fallback probes were not promoted; package and lockfile restored to original 24.x in 5f62c899cab75c183adcff1e74075ff71cab41e1 / 60abc29d0717e8005d551004e19af78287a216d4.
+Stage B: BLOCKED; shared support brief is in client-connect/docs/runtime-security-escalation-20261215.md.
+Stage A: expanded tests passed, full coverage sign-off remains pending (newer tables/full historical replay).
+Stage C/D: final review incomplete. Security adviser had only one INFO no-policy notice for server-only job_daily_plan_suggestion_feedback; no WARN/ERROR.
+Stages E/F/G: not completed. No production migration, merge or promotion.
+Resume with exact heads, complete outstanding A/C/D gates and verify provider patch before any production deployment.
