@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextResponse } from 'next/server';
-const getUser = vi.fn();
-const from = vi.fn();
+const { getUser, from } = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn() }));
 vi.mock('@/lib/supabase-server', () => ({
   createSupabaseServerClient: async () => ({ auth: { getUser } }),
 }));
