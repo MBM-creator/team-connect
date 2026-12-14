@@ -1,3 +1,4 @@
+import { getSessionUser } from '@/lib/staff-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { randomUUID } from 'crypto';
@@ -48,8 +49,20 @@ function isValidUuid(s: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
 }
 
+
+async function activeStaffOrg(): Promise<string | NextResponse> {
+  const user = await getSessionUser();
+  if (!user) return jsonError('Sign in required', 401);
+  const { data: staff, error } = await supabaseAdmin.from('staff_profiles')
+    .select('org_id, active').eq('id', user.id).eq('active', true).maybeSingle();
+  if (error || !staff) return jsonError('Active staff account required', 403);
+  return staff.org_id;
+}
+
 export async function GET(request: NextRequest) {
   const requestId = request.headers.get('x-vercel-id') ?? randomUUID().slice(0, 8);
+  const orgId = await activeStaffOrg();
+  if (orgId instanceof NextResponse) return orgId;
   const jobId = request.nextUrl.searchParams.get('jobId')?.trim() ?? '';
   if (!jobId || !isValidUuid(jobId)) {
     return jsonError('jobId is required and must be a valid UUID', 400, requestId);
@@ -59,6 +72,7 @@ export async function GET(request: NextRequest) {
     .from('jobs')
     .select('id')
     .eq('id', jobId)
+    .eq('organisation_id', orgId)
     .single();
 
   if (jobError || !job) {
@@ -98,6 +112,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const requestId = request.headers.get('x-vercel-id') ?? randomUUID().slice(0, 8);
+  const orgId = await activeStaffOrg();
+  if (orgId instanceof NextResponse) return orgId;
 
   let body: { jobId?: string; name?: string; sortOrder?: number };
   try {
@@ -119,6 +135,7 @@ export async function POST(request: NextRequest) {
     .from('jobs')
     .select('id')
     .eq('id', jobId)
+    .eq('organisation_id', orgId)
     .single();
 
   if (jobError || !job) {
