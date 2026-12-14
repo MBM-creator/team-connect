@@ -67,7 +67,7 @@ assert.equal(signed.status, 200, 'Create exact-path local upload grant');
 const uploadToken = (await signed.json()).token;
 assert.ok(uploadToken, 'Storage returned signed upload token');
 const b64 = value => Buffer.from(value).toString('base64');
-const createTus = (path, signature) => storageCall('upload/resumable', sessions[1].access_token, 'POST', undefined, {
+const createTus = (path, signature) => storageCall(signature ? 'upload/resumable/sign' : 'upload/resumable', sessions[1].access_token, 'POST', undefined, {
   'Tus-Resumable': '1.0.0', 'Upload-Length': '4',
   'Upload-Metadata': 'bucketName ' + b64('daily-reports') + ',objectName ' + b64(path) + ',contentType ' + b64('video/mp4'),
   ...(signature ? { 'x-signature': signature } : {}),
