@@ -15,7 +15,7 @@
     "seed-pilot-workflow": "tsx scripts/seed-pilot-workflow.ts"
   },
   "engines": {
-    "node": "22.x"
+    "node": "24.x"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
