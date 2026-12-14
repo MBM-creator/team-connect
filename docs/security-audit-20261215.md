@@ -22,3 +22,15 @@ Initial run 49369144904 correctly failed on invalid nested modifying CTE; fixed 
 Scope limit: core schema plus four actual core migrations; newer tables/full migration replay/storage and actual provider expiry/revocation remain mandatory.
 Production read-only catalog check: every public base table has RLS enabled; three reader views security_invoker=on. This does not validate policy correctness.
 Status: in progress, no full Stage A clearance.
+
+## SEC-TC-A-002 — Legacy report APIs bypassed staff authentication
+Severity: high. Stage A. Confirmed by source inspection; no production exploit attempted.
+Sources (original audit head): app/api/daily-report/draft/route.ts:49; app/api/daily-report/submit/route.ts:72; app/api/daily-report/draft/[draftId]/upload/route.ts:54 and DELETE handler; app/api/daily-report/route.ts:77.
+Evidence: handlers used supabaseAdmin without any auth guard; caller-controlled orgSlug created drafts; draft UUID alone allowed photo upload/delete; submit could persist reports and dispatch genuine email.
+Impact: unauthenticated data/storage mutations and notification abuse. RLS cannot stop service-role operations.
+Remediation: guardStaffApi for organisation-bound report creation/submission; requireDailyReportDraft verifies provider user and active staff membership before upload/delete body parsing or storage operations; submission draft query binds authorised org.
+Repair commits: eb1a1541f6b3782c0be97a848b1ae8bc571eef78, 959e596c81b65bc7d9efd29906c8708a1216f179, 3b60d7434ddc4b7e19560f7f3ec653f832dfd940, 980de515999656949a5f53bca3313bb40937c724, a411d0c3454e63221a4f4b46d5073d3538b24f10.
+Tests: a8802abdbf3f0a68efeb9dd19fd9905723a5610e (6 helper cases), 88ec0c300b2189af3dc285cf827291409d01852f (7 direct API cases).
+Status: repaired on isolated branch, CI verification pending. Not deployed.
+Compatibility: legacy report users must have an active staff sign-in.
+Earlier milestone: b6d7d4f048937e2c80f8c0d6346cb68698915661 passed 308 tests / 30 files and typecheck in 49369600359. Core database run 49369600390 passed 52/52 assertions and shutdown.
