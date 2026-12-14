@@ -1,3 +1,4 @@
+import { guardStaffApi } from '@/lib/guard-staff-api';
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -88,6 +89,8 @@ export async function POST(request: NextRequest) {
 
   const draftId = String(body.draftId ?? '').trim();
   const orgSlug = String(body.orgSlug ?? '').trim();
+  const staffAuth = await guardStaffApi(orgSlug);
+  if (staffAuth instanceof NextResponse) return staffAuth;
   const crewName = String(body.crewName ?? '').trim();
   const siteNumber = String(body.siteNumber ?? '').trim();
   const summary = String(body.summary ?? '').trim();
@@ -118,6 +121,7 @@ export async function POST(request: NextRequest) {
     .from('daily_report_drafts')
     .select('id, organisation_id')
     .eq('id', draftId)
+    .eq('organisation_id', staffAuth.org.id)
     .single();
 
   if (draftError || !draft) {
