@@ -51,7 +51,8 @@ const refresh = await call('token?grant_type=refresh_token', anon, anon, { refre
 assert.ok(refresh.status >= 400 && refresh.status < 500, 'Revoked refresh token cannot issue a new session');
 const afterLogout = await call('user', anon, sessions[0].access_token);
 console.log('Real isolated Auth integration passed: two identities, sign-in, provider verification, missing/forged/signed-expired credentials, global logout and revoked refresh-token rejection.');
-console.log('Post-logout access token provider status: ' + afterLogout.status + ' (JWT residual lifetime is tracked separately).');
+assert.ok([401, 403].includes(afterLogout.status), 'Revoked local session access token must be rejected by provider verification');
+console.log('Revoked local session access token rejected by provider verification.');
 assert.equal((await call('user', anon, sessions[1].access_token)).status, 200, 'Revocation must not affect the other identity');
 
 const storageCall = (path, token, method, body, headers = {}) => fetch(base + '/storage/v1/' + path, {
