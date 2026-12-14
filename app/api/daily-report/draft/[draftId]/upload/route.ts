@@ -1,3 +1,4 @@
+import { requireDailyReportDraft } from '@/lib/daily-report-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { newImageStorageFileName } from '@/lib/storage-paths';
@@ -56,6 +57,8 @@ export async function POST(
   const contentType = request.headers.get('content-type') ?? '';
   const requestId = request.headers.get('x-vercel-id') ?? randomUUID().slice(0, 8);
   const { draftId } = await params;
+  const access = await requireDailyReportDraft(draftId);
+  if (access instanceof NextResponse) return access;
 
   console.log('[daily-report/draft/upload] Request:', {
     requestId,
@@ -74,19 +77,6 @@ export async function POST(
   const file = formData.get('file') ?? formData.get('photo');
   if (!file || !(file instanceof File) || file.size === 0) {
     return jsonError('One file (field "file" or "photo") is required', 400, requestId);
-  }
-
-  const { data: draft, error: draftError } = await supabaseAdmin
-    .from('daily_report_drafts')
-    .select('id')
-    .eq('id', draftId)
-    .single();
-
-  if (draftError || !draft) {
-    console.error('[daily-report/draft/upload] Draft not found:', { requestId, draftId });
-    const res = NextResponse.json({ ok: false, requestId, message: 'Draft not found' }, { status: 404 });
-    res.headers.set('x-request-id', requestId);
-    return res;
   }
 
   const { data: existing } = await supabaseAdmin.storage
@@ -137,6 +127,8 @@ export async function DELETE(
 ) {
   const requestId = request.headers.get('x-vercel-id') ?? randomUUID().slice(0, 8);
   const { draftId } = await params;
+  const access = await requireDailyReportDraft(draftId);
+  if (access instanceof NextResponse) return access;
 
   let body: { path?: string };
   try {
@@ -152,18 +144,6 @@ export async function DELETE(
   const expectedPrefix = 'drafts/' + draftId + '/';
   if (!path || !path.startsWith(expectedPrefix)) {
     const res = NextResponse.json({ ok: false, requestId, message: 'Invalid or missing path' }, { status: 400 });
-    res.headers.set('x-request-id', requestId);
-    return res;
-  }
-
-  const { data: draft } = await supabaseAdmin
-    .from('daily_report_drafts')
-    .select('id')
-    .eq('id', draftId)
-    .single();
-
-  if (!draft) {
-    const res = NextResponse.json({ ok: false, requestId, message: 'Draft not found' }, { status: 404 });
     res.headers.set('x-request-id', requestId);
     return res;
   }
