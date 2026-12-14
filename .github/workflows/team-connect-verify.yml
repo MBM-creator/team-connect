@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/unlimited-daily-outcomes-au-dates-20261117
+      - security/audit-20261213
   pull_request:
     branches:
       - main
@@ -13,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
