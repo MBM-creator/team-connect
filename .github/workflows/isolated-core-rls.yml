@@ -1,0 +1,48 @@
+name: Isolated core database security
+on:
+  push:
+    branches: [security/audit-20261213]
+    paths: ['supabase/**', '.github/workflows/isolated-core-rls.yml']
+  pull_request:
+    paths: ['supabase/**', '.github/workflows/isolated-core-rls.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tc-core-rls-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core-rls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb
+        with:
+          version: 3.4.0
+      - name: Initialise disposable stack without application migrations
+        run: |
+          mkdir -p /tmp/tc-security
+          supabase --workdir /tmp/tc-security init
+          supabase --workdir /tmp/tc-security start
+      - name: Load tracked core schema and actual core security migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/legacy-core-views.fixture.sql
+          for migration in 20250222120000_fix_security_linter.sql 20250222130000_fix_function_search_path.sql 20250222140000_rls_policies_for_linter.sql 20250313100000_jobs_stages_job_briefs.sql; do
+            psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f "supabase/migrations/$migration"
+          done
+      - name: Execute core RLS assertions with TAP failure propagation
+        run: |
+          mkdir -p /tmp/tc-security/supabase/tests
+          cp supabase/tests/core-rls.test.sql /tmp/tc-security/supabase/tests/
+          supabase --workdir /tmp/tc-security test db
+      - name: Stop isolated database
+        if: always()
+        run: supabase --workdir /tmp/tc-security stop --no-backup
+# Scope: tracked core policies and views only. Full historical migration replay,
+# newer tables, storage and real auth provider tests remain mandatory gates.
