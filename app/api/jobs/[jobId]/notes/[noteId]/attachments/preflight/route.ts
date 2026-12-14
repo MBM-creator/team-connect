@@ -15,12 +15,6 @@ export const runtime = 'nodejs';
 const BUCKET = 'daily-reports';
 
 function jsonError(message: string, status = 400, requestId?: string) {
-  const { data: signedUpload, error: signingError } = await supabaseAdmin.storage
-    .from(BUCKET).createSignedUploadUrl(storagePath, { upsert: false });
-  if (signingError || !signedUpload?.token) {
-    return serverError(requestId, 'UPLOAD_SIGNING', 'Failed to prepare video upload');
-  }
-
   const res = NextResponse.json({ ok: false, message, requestId }, { status });
   if (requestId) res.headers.set('x-request-id', requestId);
   return res;
@@ -108,6 +102,12 @@ export async function POST(
   }
   if (existingVideo) {
     return jsonError('This note already has a video attached', 400, requestId);
+  }
+
+  const { data: signedUpload, error: signingError } = await supabaseAdmin.storage
+    .from(BUCKET).createSignedUploadUrl(storagePath, { upsert: false });
+  if (signingError || !signedUpload?.token) {
+    return serverError(requestId, 'UPLOAD_SIGNING', 'Failed to prepare video upload');
   }
 
   const res = NextResponse.json({
