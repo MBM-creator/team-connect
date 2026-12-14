@@ -3,7 +3,6 @@ name: Isolated static security analysis
 on:
   push:
     branches: ['security/audit-20261213']
-    paths: ['.github/workflows/isolated-static-security.yml']
 
 permissions:
   contents: read
