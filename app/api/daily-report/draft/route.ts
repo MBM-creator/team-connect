@@ -1,3 +1,4 @@
+import { guardStaffApi } from '@/lib/guard-staff-api';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { randomUUID } from 'crypto';
@@ -66,6 +67,9 @@ export async function POST(request: NextRequest) {
   if (!orgSlug) {
     return jsonError('Organisation (orgSlug) is required', 400, requestId);
   }
+
+  const staffAuth = await guardStaffApi(orgSlug);
+  if (staffAuth instanceof NextResponse) return staffAuth;
 
   const { data: org, error: orgError } = await supabaseAdmin
     .from('organisations')
