@@ -110,7 +110,7 @@ export async function POST(
   const res = NextResponse.json({
     ok: true,
     upload: {
-      endpoint: `${supabaseUrl.replace(/\/$/, '')}/storage/v1/upload/resumable`,
+      endpoint: `${supabaseUrl.replace(/\/$/, '')}/storage/v1/upload/resumable/sign`,
       bucket: BUCKET,
       path: storagePath,
       metadata: {
