@@ -90,5 +90,18 @@ const patch = await fetch(base + uploadUrl.pathname + uploadUrl.search, {
 });
 assert.equal(patch.status, 204, 'Signed TUS upload completes');
 const overwrite = await createTus(ownPath, uploadToken);
-assert.ok(overwrite.status >= 400 && overwrite.status < 500, 'Upload grant cannot overwrite an existing object');
+let overwriteStatus = overwrite.status;
+if (overwrite.status === 201) {
+  const retryLocation = new URL(overwrite.headers.get('location'), base);
+  const retryPatch = await fetch(base + retryLocation.pathname + retryLocation.search, {
+    method: 'PATCH', headers: { apikey: anon, Authorization: 'Bearer ' + sessions[1].access_token,
+      'x-signature': uploadToken, 'Tus-Resumable': '1.0.0', 'Upload-Offset': '0', 'Content-Type': 'application/offset+octet-stream' },
+    body: new Uint8Array([1, 1, 1, 1]),
+  });
+  overwriteStatus = retryPatch.status;
+}
+assert.ok(overwriteStatus >= 400 && overwriteStatus < 500, 'Upload grant cannot overwrite an existing object');
+const original = await storageCall('object/daily-reports/' + ownPath, service, 'GET');
+assert.equal(original.status, 200);
+assert.deepEqual(new Uint8Array(await original.arrayBuffer()), new Uint8Array([0, 0, 0, 0]), 'Denied overwrite preserves stored bytes');
 console.log('Real Storage integration passed: unapproved authenticated upload denied, foreign-path signature replay denied, signed exact-path TUS creation/completion permitted, existing object overwrite denied.');
