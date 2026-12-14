@@ -21,7 +21,7 @@ describe('stage endpoint server authorisation', () => {
         select: () => query, eq: (key: string, value: unknown) => { filters[key] = value; return query; },
         order: () => query, limit: () => query,
         insert: (value: unknown) => { insert(value); return query; },
-        single: async () => result(), maybeSingle: async () => ({ data: null, error: null }),
+        single: async () => result(), maybeSingle: async () => table === 'staff_profiles' ? result() : ({ data: null, error: null }),
         then: (resolve: (result: unknown) => unknown) => Promise.resolve({ data: [{ id: 'stage', job_id: A }], error: null }).then(resolve),
       };
       return query;
