@@ -16,12 +16,6 @@ export const runtime = 'nodejs';
 const BUCKET = 'daily-reports';
 
 function jsonError(message: string, status = 400, requestId?: string) {
-  const { data: signedUpload, error: signingError } = await supabaseAdmin.storage
-    .from(BUCKET).createSignedUploadUrl(storagePath, { upsert: false });
-  if (signingError || !signedUpload?.token) {
-    return serverError(requestId, 'UPLOAD_SIGNING', 'Failed to prepare video upload');
-  }
-
   const res = NextResponse.json({ ok: false, message, requestId }, { status });
   if (requestId) res.headers.set('x-request-id', requestId);
   return res;
@@ -105,6 +99,12 @@ export async function POST(
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !anonKey) {
     return serverError(requestId, 'SUPABASE_PUBLIC_ENV', 'Supabase public environment variables are missing');
+  }
+
+  const { data: signedUpload, error: signingError } = await supabaseAdmin.storage
+    .from(BUCKET).createSignedUploadUrl(storagePath, { upsert: false });
+  if (signingError || !signedUpload?.token) {
+    return serverError(requestId, 'UPLOAD_SIGNING', 'Failed to prepare video upload');
   }
 
   const res = NextResponse.json({
