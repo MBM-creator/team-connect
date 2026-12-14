@@ -1,3 +1,4 @@
+import { guardStaffApi } from '@/lib/guard-staff-api';
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -134,6 +135,8 @@ export async function POST(request: NextRequest) {
   try {
     // Fields
     const orgSlug = String(formData.get('orgSlug') ?? '').trim();
+    const staffAuth = await guardStaffApi(orgSlug);
+    if (staffAuth instanceof NextResponse) return staffAuth;
     const crewName = String(formData.get('crewName') ?? '').trim();
     const siteNumber = String(formData.get('siteNumber') ?? '').trim();
     const summary = String(formData.get('summary') ?? '').trim();
