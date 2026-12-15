@@ -87,6 +87,15 @@ describe('fetchCcProjects', () => {
     expect(projects[0].project_id).toBe(PROJECT_A);
     expect(projects[0].trades).toEqual(['fencing']);
   });
+  it('keeps the explicit scope field but rejects malformed scope payloads', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ok: true,
+      projects: [upstreamProject({ scope_of_works: 'Install 25 m² paving.' })] }), { status: 200 }));
+    expect((await fetchCcProjects(ORG_A))[0].scope_of_works).toBe('Install 25 m² paving.');
+    clearCcProjectsCacheForTests();
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ok: true,
+      projects: [upstreamProject({ scope_of_works: { price: 5000 } })] }), { status: 200 }));
+    await expect(fetchCcProjects(ORG_A)).rejects.toThrow('scope_of_works');
+  });
 
   it.each(['completed', 'invoiced', 'paid'] as const)(
     'accepts the Client Connect %s project status',

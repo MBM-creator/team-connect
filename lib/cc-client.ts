@@ -53,6 +53,7 @@ export interface CcProject {
   status: CcProjectStatus;
   trades: CcProjectTrade[];
   sections: CcProjectSection[];
+  scope_of_works?: string | null;
 }
 
 /** Browser-safe alias — same operational shape; never includes commercial fields. */
@@ -238,6 +239,9 @@ function validateCcProjectsResponse(payload: unknown): CcProjectsResponseOk {
       : [];
 
     // Intentionally ignore upstream variations / commercial money fields.
+    if (p.scope_of_works != null && typeof p.scope_of_works !== 'string') {
+      throw new Error('Invalid Client Connect response: scope_of_works must be string or null');
+    }
 
     projects.push({
       project_id,
@@ -254,6 +258,7 @@ function validateCcProjectsResponse(payload: unknown): CcProjectsResponseOk {
       status,
       trades,
       sections: validateCcProjectSections(p.sections),
+      scope_of_works: typeof p.scope_of_works === 'string' ? p.scope_of_works : null,
     });
   }
 
@@ -274,6 +279,7 @@ export function toCcProjectOperationalSummary(project: CcProject): CcProjectOper
     status: project.status,
     trades: [...project.trades],
     sections: project.sections.map((section) => ({ ...section })),
+    scope_of_works: project.scope_of_works ?? null,
   };
 }
 
