@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { guardStaffApi } from '@/lib/guard-staff-api';
 import { randomUUID } from 'crypto';
+import { fetchCcProjects } from '@/lib/cc-client';
 
 export const runtime = 'nodejs';
 
@@ -55,7 +56,7 @@ async function validateJobForOrg(
   jobId: string,
   orgSlug: string,
   requestId: string
-): Promise<{ ok: true } | NextResponse> {
+): Promise<{ ok: true; organisationId: string; job: { cc_project_id: string | null; cc_quote_id: string | null } } | NextResponse> {
   if (!jobId || !isValidUuid(jobId)) {
     return jsonError('Job not found', 404, requestId) as NextResponse;
   }
@@ -88,7 +89,7 @@ async function validateJobForOrg(
 
   const { data: job, error: jobError } = await supabaseAdmin
     .from('jobs')
-    .select('id')
+    .select('id, cc_project_id, cc_quote_id')
     .eq('id', jobId)
     .eq('organisation_id', org.id)
     .single();
@@ -110,7 +111,7 @@ async function validateJobForOrg(
     return res;
   }
 
-  return { ok: true };
+  return { ok: true, organisationId: org.id, job };
 }
 
 export async function GET(
@@ -132,7 +133,7 @@ export async function GET(
 
   const { data: brief, error: briefError } = await supabaseAdmin
     .from('job_briefs')
-    .select('id, job_id, content, updated_at')
+    .select('id, job_id, content, updated_at, content_source')
     .eq('job_id', jobId)
     .maybeSingle();
 
@@ -142,7 +143,37 @@ export async function GET(
     return serverError(requestId, supabaseErr.code ?? 'BRIEF_GET', 'Failed to load job brief');
   }
 
-  const res = NextResponse.json({ ok: true, brief: brief ?? null });
+  let result = brief;
+  if (!brief?.content?.trim() && brief?.content_source !== 'manual' && validation.job.cc_project_id) {
+    try {
+      const projects = await fetchCcProjects(validation.organisationId, requestId);
+      const project = projects.find((p) =>
+        p.project_id === validation.job.cc_project_id &&
+        (!validation.job.cc_quote_id || p.quote_id === validation.job.cc_quote_id)
+      );
+      const scope = project?.scope_of_works?.trim();
+      if (scope) {
+        const { error } = await supabaseAdmin.rpc('initialise_job_brief_from_scope', {
+          p_job_id: jobId,
+          p_organisation_id: validation.organisationId,
+          p_cc_project_id: validation.job.cc_project_id,
+          p_cc_quote_id: validation.job.cc_quote_id,
+          p_content: scope,
+        });
+        if (error) throw error;
+        // Re-read: a concurrent manual save always wins over initialisation.
+        const { data, error: readError } = await supabaseAdmin.from('job_briefs')
+          .select('id, job_id, content, updated_at, content_source').eq('job_id', jobId).maybeSingle();
+        if (readError) throw readError;
+        result = data;
+      }
+    } catch {
+      console.error('[api/jobs/[jobId]/brief] Scope initialisation failed', { requestId });
+      return serverError(requestId, 'BRIEF_SCOPE', 'Could not load the scope from Client Connect. Please try again.');
+    }
+  }
+  const res = NextResponse.json({ ok: true, brief: result ?? null });
+  res.headers.set('Cache-Control', 'no-store');
   res.headers.set('x-request-id', requestId);
   return res;
 }
@@ -189,6 +220,7 @@ export async function PATCH(
       {
         job_id: jobId,
         content: toStore,
+        content_source: 'manual',
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'job_id' }
