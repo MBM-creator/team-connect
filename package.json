@@ -38,6 +38,6 @@
     "tailwindcss": "^4",
     "tsx": "^4.21.0",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "5.1.2"
   }
 }
