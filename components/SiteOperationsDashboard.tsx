@@ -179,9 +179,8 @@ export function SiteOperationsDashboard({ orgSlug }: { orgSlug: string }) {
     setData(null);
   }
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/site-operations/daily?${queryString}`, { signal });
+  const loadData = useCallback((signal?: AbortSignal) => {
+    return fetch(`/api/site-operations/daily?${queryString}`, { signal }).then(async (res) => {
       const json = (await res.json()) as SiteOpsResponse;
       if (signal?.aborted) return;
       if (!res.ok || !json.ok) {
@@ -190,13 +189,13 @@ export function SiteOperationsDashboard({ orgSlug }: { orgSlug: string }) {
         return;
       }
       setData(json);
-    } catch {
+    }).catch(() => {
       if (signal?.aborted) return;
       setError('Failed to load Site Operations');
       setData(null);
-    } finally {
+    }).finally(() => {
       if (!signal?.aborted) setLoading(false);
-    }
+    });
   }, [queryString]);
 
   useEffect(() => {

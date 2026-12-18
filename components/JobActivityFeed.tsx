@@ -229,10 +229,9 @@ function JobActivityFeedContent({
     setNotes([]);
   }
 
-  const loadNotesData = useCallback(async (signal?: AbortSignal) => {
+  const loadNotesData = useCallback((signal?: AbortSignal) => {
     if (!orgSlug || !jobId) return;
-    try {
-      const res = await fetch(`/api/jobs/${jobId}/notes?orgSlug=${encodeURIComponent(orgSlug)}`, { signal });
+    return fetch(`/api/jobs/${jobId}/notes?orgSlug=${encodeURIComponent(orgSlug)}`, { signal }).then(async (res) => {
       const data = await res.json();
       if (signal?.aborted) return;
       if (!res.ok || !data?.ok || !Array.isArray(data.notes)) {
@@ -240,12 +239,12 @@ function JobActivityFeedContent({
         return;
       }
       setNotes(data.notes);
-    } catch (err) {
+    }).catch((err) => {
       if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : 'Failed to load notes');
-    } finally {
+    }).finally(() => {
       if (!signal?.aborted) setLoading(false);
-    }
+    });
   }, [jobId, orgSlug]);
 
   useEffect(() => {

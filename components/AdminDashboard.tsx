@@ -95,9 +95,8 @@ export function AdminDashboard({ orgSlug }: { orgSlug: string }) {
     setData(null);
   }
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/admin/dashboard?${query}`, { signal });
+  const loadData = useCallback((signal?: AbortSignal) => {
+    return fetch(`/api/admin/dashboard?${query}`, { signal }).then(async (res) => {
       const json = await res.json();
       if (signal?.aborted) return;
       if (!res.ok) {
@@ -105,12 +104,12 @@ export function AdminDashboard({ orgSlug }: { orgSlug: string }) {
         return;
       }
       setData(json as AdminDashboardData);
-    } catch {
+    }).catch(() => {
       if (signal?.aborted) return;
       setError('Failed to load dashboard');
-    } finally {
+    }).finally(() => {
       if (!signal?.aborted) setLoading(false);
-    }
+    });
   }, [query]);
 
   useEffect(() => {

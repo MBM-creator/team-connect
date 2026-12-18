@@ -45,10 +45,9 @@ function AdminStaffContent({ orgSlug }: { orgSlug: string }) {
     setPassword('');
   }
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
+  const loadData = useCallback((signal?: AbortSignal) => {
     if (!orgSlug) return;
-    try {
-      const res = await fetch(`/api/admin/staff?orgSlug=${encodeURIComponent(orgSlug)}`, { signal });
+    return fetch(`/api/admin/staff?orgSlug=${encodeURIComponent(orgSlug)}`, { signal }).then(async (res) => {
       const data = await res.json();
       if (signal?.aborted) return;
       if (!res.ok) {
@@ -56,12 +55,12 @@ function AdminStaffContent({ orgSlug }: { orgSlug: string }) {
         return;
       }
       setStaff(Array.isArray(data.staff) ? data.staff : []);
-    } catch {
+    }).catch(() => {
       if (signal?.aborted) return;
       setError('Failed to load staff');
-    } finally {
+    }).finally(() => {
       if (!signal?.aborted) setLoading(false);
-    }
+    });
   }, [orgSlug]);
 
   useEffect(() => {

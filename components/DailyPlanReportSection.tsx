@@ -88,12 +88,11 @@ function DailyPlanReportSectionContent({
 
   const effectiveCanCompleteDay = apiCanCompleteDay;
 
-  const refreshData = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch(
+  const refreshData = useCallback((signal?: AbortSignal) => {
+    return fetch(
         `/api/jobs/${jobId}/daily-site-updates/day-completion?orgSlug=${encodeURIComponent(orgSlug)}&reportDate=${encodeURIComponent(reportDate)}`,
         { signal }
-      );
+      ).then(async (res) => {
       const data = (await res.json()) as {
         ok?: boolean;
         message?: string;
@@ -136,11 +135,11 @@ function DailyPlanReportSectionContent({
         }
       }
       setCarryForwards(next);
-    } catch (err) {
+    }).catch((err) => {
       if (!signal?.aborted) setError(err instanceof Error ? err.message : 'Failed to load plan summary');
-    } finally {
+    }).finally(() => {
       if (!signal?.aborted) setLoading(false);
-    }
+    });
   }, [orgSlug, jobId, reportDate]);
 
   useEffect(() => {

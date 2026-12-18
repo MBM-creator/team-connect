@@ -400,12 +400,12 @@ export function DailyPlanPanel({
     setCanEditRole(false);
   }
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
+  const loadData = useCallback((signal?: AbortSignal) => {
     if (!orgSlug || !jobId || !workDate) return;
-    try {
-      const res = await fetch(
-        `/api/jobs/${jobId}/daily-plans?orgSlug=${encodeURIComponent(orgSlug)}&workDate=${encodeURIComponent(workDate)}`
-      );
+    return fetch(
+        `/api/jobs/${jobId}/daily-plans?orgSlug=${encodeURIComponent(orgSlug)}&workDate=${encodeURIComponent(workDate)}`,
+        { signal }
+      ).then(async (res) => {
       const data = (await res.json()) as {
         ok?: boolean;
         message?: string;
@@ -418,13 +418,13 @@ export function DailyPlanPanel({
       }
       setPlan(data.plan ?? null);
       setCanEditRole(Boolean(data.canEdit));
-    } catch (err) {
+    }).catch((err) => {
       if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : 'Failed to load Daily Plan');
       setPlan(null);
-    } finally {
+    }).finally(() => {
       if (!signal?.aborted) setLoading(false);
-    }
+    });
   }, [orgSlug, jobId, workDate]);
 
   useEffect(() => {

@@ -50,32 +50,30 @@ function FencingQaSupervisorPageContent() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [proceedReason, setProceedReason] = useState('');
 
-  const refresh = useCallback(async () => {
-    const [res, meRes] = await Promise.all([
-      fetch(`/api/jobs/${jobId}/qa/runs/${runId}?orgSlug=${encodeURIComponent(orgSlug)}`),
-      fetch(`/api/auth/me?orgSlug=${encodeURIComponent(orgSlug)}`),
-    ]);
+  const refresh = useCallback((signal?: AbortSignal) => Promise.all([
+      fetch(`/api/jobs/${jobId}/qa/runs/${runId}?orgSlug=${encodeURIComponent(orgSlug)}`, { signal }),
+      fetch(`/api/auth/me?orgSlug=${encodeURIComponent(orgSlug)}`, { signal }),
+    ]).then(async ([res, meRes]) => {
     const d = await res.json();
     const me = await meRes.json();
+    if (signal?.aborted) return;
     if (!res.ok || !d?.ok || d.qaType !== 'fencing') throw new Error(d?.message ?? 'load');
     if (meRes.ok && me?.staff?.role) setStaffRole(me.staff.role as StaffRole);
     setIssues(Array.isArray(d.issues) ? d.issues : []);
     setPhotoRows(Array.isArray(d.photoRows) ? d.photoRows : []);
-  }, [jobId, orgSlug, runId]);
+  }), [jobId, orgSlug, runId]);
 
   useEffect(() => {
     if (!orgSlug || !jobId || !runId) return;
-    let cancelled = false;
-    refresh()
+    const controller = new AbortController();
+    refresh(controller.signal)
       .catch(() => {
-        if (!cancelled) setErr('Failed to load');
+        if (!controller.signal.aborted) setErr('Failed to load');
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [orgSlug, jobId, runId, refresh]);
 
   async function act(issueId: string, action: string, reason?: string) {
