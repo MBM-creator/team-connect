@@ -199,18 +199,22 @@ export function JobActivityFeed({
   const imageCameraRef = useRef<HTMLInputElement>(null);
   const imageLibraryRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const [previousReportDate, setPreviousReportDate] = useState(initialReportDate);
+  const [previousStageInputs, setPreviousStageInputs] = useState({ initialStageId, activeStageId });
+  const [previousMode, setPreviousMode] = useState(mode);
+
+  if (previousReportDate !== initialReportDate) {
+    setPreviousReportDate(initialReportDate);
     setReportDate(initialReportDate ?? todayReportDate());
-  }, [initialReportDate]);
-
-  useEffect(() => {
-    const nextStage = initialStageId ?? activeStageId ?? '';
-    setStageId((current) => current || nextStage);
-  }, [activeStageId, initialStageId]);
-
-  useEffect(() => {
+  }
+  if (previousStageInputs.initialStageId !== initialStageId || previousStageInputs.activeStageId !== activeStageId) {
+    setPreviousStageInputs({ initialStageId, activeStageId });
+    if (!stageId) setStageId(initialStageId ?? activeStageId ?? '');
+  }
+  if (previousMode !== mode) {
+    setPreviousMode(mode);
     setShowAllNotes(mode === 'archive');
-  }, [mode]);
+  }
 
   const loadNotes = useCallback(async () => {
     if (!orgSlug || !jobId) return;
