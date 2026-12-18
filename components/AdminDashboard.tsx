@@ -86,27 +86,38 @@ export function AdminDashboard({ orgSlug }: { orgSlug: string }) {
     return params.toString();
   }, [orgSlug, qaType, supervisorId, status, range, search]);
 
-  const load = useCallback(async () => {
+  const dashboardScope = query;
+  const [previousDashboardScope, setPreviousDashboardScope] = useState<typeof dashboardScope | null>(null);
+  if (previousDashboardScope !== dashboardScope) {
+    setPreviousDashboardScope(dashboardScope);
     setLoading(true);
     setError(null);
+    setData(null);
+  }
+
+  const loadData = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/admin/dashboard?${query}`);
+      const res = await fetch(`/api/admin/dashboard?${query}`, { signal });
       const json = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok) {
         setError(typeof json?.message === 'string' ? json.message : 'Failed to load dashboard');
         return;
       }
       setData(json as AdminDashboardData);
     } catch {
+      if (signal?.aborted) return;
       setError('Failed to load dashboard');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [query]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
 
   const supervisorsForFilter = data?.supervisors ?? [];
 

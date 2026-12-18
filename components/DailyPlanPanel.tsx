@@ -390,10 +390,18 @@ export function DailyPlanPanel({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!orgSlug || !jobId || !workDate) return;
-    setLoading(true);
+  const planScope = JSON.stringify([orgSlug, jobId, workDate]);
+  const [previousPlanScope, setPreviousPlanScope] = useState<typeof planScope | null>(null);
+  if (previousPlanScope !== planScope) {
+    setPreviousPlanScope(planScope);
+    setLoading(Boolean(orgSlug && jobId && workDate));
     setError(null);
+    setPlan(null);
+    setCanEditRole(false);
+  }
+
+  const loadData = useCallback(async (signal?: AbortSignal) => {
+    if (!orgSlug || !jobId || !workDate) return;
     try {
       const res = await fetch(
         `/api/jobs/${jobId}/daily-plans?orgSlug=${encodeURIComponent(orgSlug)}&workDate=${encodeURIComponent(workDate)}`
@@ -404,22 +412,32 @@ export function DailyPlanPanel({
         plan?: DailyPlanApi | null;
         canEdit?: boolean;
       };
+      if (signal?.aborted) return;
       if (!res.ok || !data.ok) {
         throw new Error(typeof data.message === 'string' ? data.message : 'Failed to load Daily Plan');
       }
       setPlan(data.plan ?? null);
       setCanEditRole(Boolean(data.canEdit));
     } catch (err) {
+      if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : 'Failed to load Daily Plan');
       setPlan(null);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [orgSlug, jobId, workDate]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await loadData();
+  }, [loadData]);
 
   const ui = useMemo(() => {
     if (!plan) return null;

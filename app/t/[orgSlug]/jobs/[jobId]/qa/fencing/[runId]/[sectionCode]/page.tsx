@@ -21,6 +21,11 @@ type JobContext = { name?: string | null; cc_project_title_snapshot?: string | n
 
 export default function FencingQaSectionPage() {
   const params = useParams();
+  return <FencingQaSectionPageContent key={JSON.stringify([params?.orgSlug ?? '', params?.jobId ?? '', params?.runId ?? '', params?.sectionCode ?? ''])} />;
+}
+
+function FencingQaSectionPageContent() {
+  const params = useParams();
   const router = useRouter();
   const orgSlug = (params?.orgSlug as string) ?? '';
   const jobId = (params?.jobId as string) ?? '';
@@ -79,7 +84,6 @@ export default function FencingQaSectionPage() {
   useEffect(() => {
     if (!orgSlug || !jobId || !runId || !sectionCode) return;
     let cancelled = false;
-    setLoading(true);
     fetch(`/api/jobs/${jobId}/qa/runs/${runId}?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((r) => r.json().then((d) => ({ r, d })))
       .then(async ({ r, d }) => {

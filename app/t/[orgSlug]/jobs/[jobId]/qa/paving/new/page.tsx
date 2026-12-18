@@ -73,21 +73,16 @@ export default function NewPavingQaRunPage() {
     return true;
   });
 
-  // Auto-clear selections that are no longer in the filtered list
-  useEffect(() => {
-    if (installMethod && !filteredInstallMethods.includes(installMethod as PavingInstallMethodV2)) {
+  // Clear incompatible selections in the same event that changes the area use.
+  function toggleAreaUse(use: PavingAreaUse) {
+    const next = areaUses.includes(use) ? areaUses.filter((u) => u !== use) : [...areaUses, use];
+    const nextDriveway = next.includes('driveway_vehicle_traffic');
+    const nextPool = next.includes('pool_surround');
+    setAreaUses(next);
+    if (installMethod && (nextDriveway || nextPool) && WET_BED_METHODS.includes(installMethod)) {
       setInstallMethod('');
     }
-    if (materialType && !filteredMaterialTypes.includes(materialType as PavingMaterialTypeV2)) {
-      setMaterialType('');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [areaUses]);
-
-  function toggleAreaUse(use: PavingAreaUse) {
-    setAreaUses((prev) =>
-      prev.includes(use) ? prev.filter((u) => u !== use) : [...prev, use]
-    );
+    if (nextDriveway && materialType === 'steppers') setMaterialType('');
   }
 
   function buildSetupPayload() {

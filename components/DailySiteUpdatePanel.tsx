@@ -154,7 +154,11 @@ function YesNoToggle({
   );
 }
 
-export function DailySiteUpdatePanel({
+export function DailySiteUpdatePanel(props: DailySiteUpdatePanelProps) {
+  return <DailySiteUpdatePanelContent {...props} key={JSON.stringify([props.orgSlug, props.jobId])} />;
+}
+
+function DailySiteUpdatePanelContent({
   orgSlug,
   jobId,
   jobName,
@@ -215,8 +219,6 @@ export function DailySiteUpdatePanel({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
     Promise.all([loadBundle(), loadList(false)])
       .then(([todayData, listData]) => {
         if (cancelled) return;

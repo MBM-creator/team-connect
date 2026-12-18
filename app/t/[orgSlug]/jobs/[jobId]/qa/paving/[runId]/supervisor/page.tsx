@@ -25,6 +25,11 @@ function getSectionLabel(sectionCode: string): string {
 
 export default function PavingQaSupervisorPage() {
   const params = useParams();
+  return <PavingQaSupervisorPageContent key={JSON.stringify([params?.orgSlug ?? '', params?.jobId ?? '', params?.runId ?? ''])} />;
+}
+
+function PavingQaSupervisorPageContent() {
+  const params = useParams();
   const orgSlug = (params?.orgSlug as string) ?? '';
   const jobId = (params?.jobId as string) ?? '';
   const runId = (params?.runId as string) ?? '';
@@ -55,7 +60,6 @@ export default function PavingQaSupervisorPage() {
   useEffect(() => {
     if (!orgSlug || !jobId || !runId) return;
     let cancelled = false;
-    setLoading(true);
     refresh()
       .catch(() => {
         if (!cancelled) setErr('Failed to load');

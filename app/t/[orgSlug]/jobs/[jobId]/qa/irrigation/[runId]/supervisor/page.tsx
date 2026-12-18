@@ -33,6 +33,11 @@ function issueStatusLabel(status: string): string {
 
 export default function IrrigationQaSupervisorPage() {
   const params = useParams();
+  return <IrrigationQaSupervisorPageContent key={JSON.stringify([params?.orgSlug ?? '', params?.jobId ?? '', params?.runId ?? ''])} />;
+}
+
+function IrrigationQaSupervisorPageContent() {
+  const params = useParams();
   const orgSlug = (params?.orgSlug as string) ?? '';
   const jobId = (params?.jobId as string) ?? '';
   const runId = (params?.runId as string) ?? '';
@@ -61,7 +66,6 @@ export default function IrrigationQaSupervisorPage() {
   useEffect(() => {
     if (!orgSlug || !jobId || !runId) return;
     let cancelled = false;
-    setLoading(true);
     refresh()
       .catch(() => {
         if (!cancelled) setErr('Failed to load');

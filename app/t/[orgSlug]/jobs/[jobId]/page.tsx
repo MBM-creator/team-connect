@@ -159,14 +159,19 @@ function stageSignOffHref(
 
 export default function JobDetailPage() {
   const params = useParams();
+  return <JobDetailPageContent key={JSON.stringify([params?.orgSlug ?? '', params?.jobId ?? ''])} />;
+}
+
+function JobDetailPageContent() {
+  const params = useParams();
   const orgSlug = (params?.orgSlug as string) ?? '';
   const jobId = (params?.jobId as string) ?? '';
 
   const [job, setJob] = useState<Job | null>(null);
   const [stages, setStages] = useState<Stage[]>([]);
   const [photos, setPhotos] = useState<PreCommencementPhoto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(orgSlug && jobId));
+  const [error, setError] = useState<string | null>(orgSlug && jobId ? null : 'Job not found');
   const [photosLoading, setPhotosLoading] = useState(false);
   const [photosError, setPhotosError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -201,17 +206,8 @@ export default function JobDetailPage() {
   }, [orgSlug]);
 
   useEffect(() => {
-    if (!orgSlug || !jobId) {
-      setError('Job not found');
-      setLoading(false);
-      return;
-    }
-
+    if (!orgSlug || !jobId) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setJob(null);
-    setStages([]);
 
     fetch(`/api/jobs?orgSlug=${encodeURIComponent(orgSlug)}&jobId=${encodeURIComponent(jobId)}`)
       .then((res) => res.json().then((data) => ({ res, data })))
@@ -264,12 +260,25 @@ export default function JobDetailPage() {
     };
   }, [orgSlug, jobId]);
 
+  // Reset request state on scope changes before starting the related queries.
+  const [previousJob, setPreviousJob] = useState(job);
+  if (previousJob !== job) {
+    setPreviousJob(job);
+    setPhotosLoading(Boolean(job && orgSlug));
+    setPhotosError(null);
+    setTemplatesLoading(Boolean(QA_ENABLED && job && orgSlug));
+    setTemplatesError(null);
+    setQaRunsError(null);
+    if (!job?.id || !orgSlug) {
+      setQaRuns([]);
+      setQaRunIncompleteById({});
+    }
+  }
+
   // Fetch pre-commencement photos when job is available
   useEffect(() => {
     if (!job || !orgSlug) return;
     let cancelled = false;
-    setPhotosLoading(true);
-    setPhotosError(null);
     fetch(`/api/jobs/${job.id}/photos?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json())
       .then((data: { ok?: boolean; photos?: PreCommencementPhoto[]; message?: string }) => {
@@ -323,8 +332,6 @@ export default function JobDetailPage() {
     if (!QA_ENABLED) return;
     if (!orgSlug || !job) return;
     let cancelled = false;
-    setTemplatesLoading(true);
-    setTemplatesError(null);
     fetch(`/api/checklist-templates?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json().then((data) => ({ res, data })))
       .then(({ res, data }) => {
@@ -354,14 +361,8 @@ export default function JobDetailPage() {
 
   useEffect(() => {
     if (!QA_ENABLED) return;
-    if (!job?.id || !orgSlug) {
-      setQaRuns([]);
-      setQaRunIncompleteById({});
-      setQaRunsError(null);
-      return;
-    }
+    if (!job?.id || !orgSlug) return;
     let cancelled = false;
-    setQaRunsError(null);
     Promise.all([
       fetch(`/api/jobs/${job.id}/qa/runs?orgSlug=${encodeURIComponent(orgSlug)}`).then((res) =>
         res.json().then((data) => ({ res, data }))

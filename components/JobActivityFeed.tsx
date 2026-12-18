@@ -162,7 +162,11 @@ async function uploadTusFile(
   });
 }
 
-export function JobActivityFeed({
+export function JobActivityFeed(props: JobActivityFeedProps) {
+  return <JobActivityFeedContent key={JSON.stringify([props.orgSlug, props.jobId])} {...props} />;
+}
+
+function JobActivityFeedContent({
   orgSlug,
   jobId,
   stages = [],
@@ -216,28 +220,45 @@ export function JobActivityFeed({
     setShowAllNotes(mode === 'archive');
   }
 
-  const loadNotes = useCallback(async () => {
-    if (!orgSlug || !jobId) return;
-    setLoading(true);
+  const notesScope = JSON.stringify([orgSlug, jobId]);
+  const [previousNotesScope, setPreviousNotesScope] = useState<typeof notesScope | null>(null);
+  if (previousNotesScope !== notesScope) {
+    setPreviousNotesScope(notesScope);
+    setLoading(Boolean(orgSlug && jobId));
     setError(null);
+    setNotes([]);
+  }
+
+  const loadNotesData = useCallback(async (signal?: AbortSignal) => {
+    if (!orgSlug || !jobId) return;
     try {
-      const res = await fetch(`/api/jobs/${jobId}/notes?orgSlug=${encodeURIComponent(orgSlug)}`);
+      const res = await fetch(`/api/jobs/${jobId}/notes?orgSlug=${encodeURIComponent(orgSlug)}`, { signal });
       const data = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok || !data?.ok || !Array.isArray(data.notes)) {
         setError(typeof data?.message === 'string' ? data.message : 'Failed to load notes');
         return;
       }
       setNotes(data.notes);
     } catch (err) {
+      if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : 'Failed to load notes');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [jobId, orgSlug]);
 
   useEffect(() => {
-    loadNotes();
-  }, [loadNotes]);
+    const controller = new AbortController();
+    void loadNotesData(controller.signal);
+    return () => controller.abort();
+  }, [loadNotesData]);
+
+  const loadNotes = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await loadNotesData();
+  }, [loadNotesData]);
 
   const displayedNotes = useMemo(() => {
     if (mode === 'archive' || showAllNotes) return notes;

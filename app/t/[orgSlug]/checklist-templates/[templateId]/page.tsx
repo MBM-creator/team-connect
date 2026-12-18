@@ -33,27 +33,25 @@ function itemToRow(item: ChecklistTemplateItem): ItemRow {
 
 export default function EditChecklistTemplatePage() {
   const params = useParams();
+  return <EditChecklistTemplatePageContent key={JSON.stringify([params?.orgSlug ?? '', params?.templateId ?? ''])} />;
+}
+
+function EditChecklistTemplatePageContent() {
+  const params = useParams();
   const orgSlug = (params?.orgSlug as string) ?? '';
   const templateId = (params?.templateId as string) ?? '';
 
   const [template, setTemplate] = useState<ChecklistTemplate | null>(null);
   const [name, setName] = useState('');
   const [items, setItems] = useState<ItemRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(orgSlug && templateId));
+  const [error, setError] = useState<string | null>(orgSlug && templateId ? null : 'Template not found');
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!orgSlug || !templateId) {
-      setError('Template not found');
-      setLoading(false);
-      return;
-    }
-
+    if (!orgSlug || !templateId) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
 
     fetch(`/api/checklist-templates/${templateId}?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json().then((data) => ({ res, data })))

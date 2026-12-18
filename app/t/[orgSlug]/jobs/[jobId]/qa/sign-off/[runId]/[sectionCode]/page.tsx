@@ -137,6 +137,11 @@ function ItemCard({
 
 export default function SignOffQaSectionPage() {
   const params = useParams();
+  return <SignOffQaSectionPageContent key={JSON.stringify([params?.orgSlug ?? '', params?.jobId ?? '', params?.runId ?? '', params?.sectionCode ?? ''])} />;
+}
+
+function SignOffQaSectionPageContent() {
+  const params = useParams();
   const router = useRouter();
   const orgSlug = (params?.orgSlug as string) ?? '';
   const jobId = (params?.jobId as string) ?? '';
@@ -192,7 +197,6 @@ export default function SignOffQaSectionPage() {
   useEffect(() => {
     if (!orgSlug || !jobId || !runId || !sectionCode) return;
     let cancelled = false;
-    setLoading(true);
     fetch(`/api/jobs/${jobId}/qa/runs/${runId}?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((r) => r.json().then((d) => ({ r, d })))
       .then(async ({ r, d }) => {

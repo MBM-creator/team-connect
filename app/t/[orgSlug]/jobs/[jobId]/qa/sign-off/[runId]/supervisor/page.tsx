@@ -33,6 +33,11 @@ function issueStatusLabel(status: string): string {
 
 export default function SignOffQaSupervisorPage() {
   const params = useParams();
+  return <SignOffQaSupervisorPageContent key={JSON.stringify([params?.orgSlug ?? '', params?.jobId ?? '', params?.runId ?? ''])} />;
+}
+
+function SignOffQaSupervisorPageContent() {
+  const params = useParams();
   const orgSlug = (params?.orgSlug as string) ?? '';
   const jobId = (params?.jobId as string) ?? '';
   const runId = (params?.runId as string) ?? '';
@@ -61,7 +66,6 @@ export default function SignOffQaSupervisorPage() {
   useEffect(() => {
     if (!orgSlug || !jobId || !runId) return;
     let cancelled = false;
-    setLoading(true);
     refresh()
       .catch(() => {
         if (!cancelled) setErr('Failed to load');
