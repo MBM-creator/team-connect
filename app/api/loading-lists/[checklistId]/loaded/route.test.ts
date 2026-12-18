@@ -10,9 +10,9 @@ const params = { params: Promise.resolve({ checklistId: id }) };
 beforeEach(() => {
   vi.clearAllMocks(); mock.loadedAt = null; mock.found = true;
   mock.guard.mockResolvedValue({ staff: { id: 'creator' }, org: { id: 'mbm' } });
-  const query: any = {
+  const query = {
     select: () => query,
-    eq: (...args: any[]) => { mock.eq(...args); return query; },
+    eq: (...args: unknown[]) => { mock.eq(...args); return query; },
     maybeSingle: async () => ({ data: mock.found ? { id, loaded_at: mock.loadedAt } : null, error: null }),
     update: (value: unknown) => { mock.update(value); return query; },
     is: async () => ({ error: null }),
