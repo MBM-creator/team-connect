@@ -63,11 +63,15 @@ function formatShortDate(iso: string): string {
   return formatAustralianDate(iso);
 }
 
-export function JobBriefMediaPanel({ orgSlug, jobId }: JobBriefMediaPanelProps) {
+export function JobBriefMediaPanel(props: JobBriefMediaPanelProps) {
+  return <JobBriefMediaPanelContent {...props} key={JSON.stringify([props.orgSlug, props.jobId])} />;
+}
+
+function JobBriefMediaPanelContent({ orgSlug, jobId }: JobBriefMediaPanelProps) {
   const [activeTab, setActiveTab] = useState<PanelTab>('brief');
 
   const [brief, setBrief] = useState<JobBrief | null>(null);
-  const [briefLoading, setBriefLoading] = useState(false);
+  const [briefLoading, setBriefLoading] = useState(Boolean(orgSlug && jobId));
   const [briefError, setBriefError] = useState<string | null>(null);
   const [isEditingBrief, setIsEditingBrief] = useState(false);
   const [editContent, setEditContent] = useState('');
@@ -93,8 +97,6 @@ export function JobBriefMediaPanel({ orgSlug, jobId }: JobBriefMediaPanelProps) 
   useEffect(() => {
     if (!orgSlug || !jobId) return;
     let cancelled = false;
-    setBriefLoading(true);
-    setBriefError(null);
     fetch(`/api/jobs/${jobId}/brief?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json())
       .then((data: { ok?: boolean; brief?: JobBrief | null; message?: string }) => {
@@ -118,11 +120,18 @@ export function JobBriefMediaPanel({ orgSlug, jobId }: JobBriefMediaPanelProps) 
     };
   }, [orgSlug, jobId]);
 
+  const [previousTab, setPreviousTab] = useState(activeTab);
+  if (previousTab !== activeTab) {
+    setPreviousTab(activeTab);
+    setPlansLoading(activeTab === 'plans' && Boolean(orgSlug && jobId));
+    setMediaLoading(activeTab === 'media' && Boolean(orgSlug && jobId));
+    if (activeTab === 'plans') setPlansError(null);
+    if (activeTab === 'media') setMediaError(null);
+  }
+
   useEffect(() => {
     if (activeTab !== 'plans' || !orgSlug || !jobId) return;
     let cancelled = false;
-    setPlansLoading(true);
-    setPlansError(null);
     fetch(`/api/jobs/${jobId}/plans?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json())
       .then((data: { ok?: boolean; plans?: PlanDocument[]; message?: string }) => {
@@ -149,8 +158,6 @@ export function JobBriefMediaPanel({ orgSlug, jobId }: JobBriefMediaPanelProps) 
   useEffect(() => {
     if (activeTab !== 'media' || !orgSlug || !jobId) return;
     let cancelled = false;
-    setMediaLoading(true);
-    setMediaError(null);
     fetch(`/api/jobs/${jobId}/media?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json())
       .then((data: { ok?: boolean; media?: MediaItem[]; message?: string }) => {

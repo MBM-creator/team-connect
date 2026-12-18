@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   applyChecklistDecision, checklistIsResolved, suggestChecklistItems,
   type ChecklistStatus, type SmartChecklistItem,
@@ -29,39 +29,47 @@ function validItem(value: unknown): value is SmartChecklistItem {
       (typeof item.reason === 'string' && item.reason.trim().length > 0));
 }
 
+const subscribeHydration = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
+type PilotSnapshot = { activity: string; items: SmartChecklistItem[]; savedAt: string | null; savedSnapshot: string };
+function readPilotSnapshot(): PilotSnapshot {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        const data = parsed as { activity?: unknown; items?: unknown; savedAt?: unknown };
+        if (typeof data.activity === 'string' && Array.isArray(data.items) && data.items.every(validItem)) {
+          return { activity: data.activity, items: data.items, savedAt: typeof data.savedAt === 'string' ? data.savedAt : null,
+            savedSnapshot: JSON.stringify({ activity: data.activity, items: data.items }) };
+        }
+      }
+    }
+  } catch {
+    // Corrupt or blocked storage falls back to sample data.
+  }
+  return { activity: 'Lay bluestone paving', items: initial, savedAt: null, savedSnapshot: '' };
+}
+
 export default function SmartChecklistPilot() {
-  const [items, setItems] = useState<SmartChecklistItem[]>(initial);
-  const [activity, setActivity] = useState('Lay bluestone paving');
+  const ready = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
+  if (!ready) return <p>Loading checklist…</p>;
+  return <SmartChecklistPilotContent />;
+}
+
+function SmartChecklistPilotContent() {
+  const [snapshot] = useState(readPilotSnapshot);
+  const [items, setItems] = useState<SmartChecklistItem[]>(snapshot.items);
+  const [activity, setActivity] = useState(snapshot.activity);
   const [newItem, setNewItem] = useState('');
   const [newCategory, setNewCategory] = useState<'tool' | 'material'>('tool');
   const [reasonFor, setReasonFor] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState('');
   const [error, setError] = useState('');
-  const [ready, setReady] = useState(false);
-  const [savedSnapshot, setSavedSnapshot] = useState('');
-  const [savedAt, setSavedAt] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          const data = parsed as { activity?: unknown; items?: unknown; savedAt?: unknown };
-          if (typeof data.activity === 'string' && Array.isArray(data.items) &&
-              data.items.every(validItem)) {
-            setActivity(data.activity);
-            setItems(data.items);
-            setSavedSnapshot(JSON.stringify({ activity: data.activity, items: data.items }));
-            if (typeof data.savedAt === 'string') setSavedAt(data.savedAt);
-          }
-        }
-      }
-    } catch {
-      // Corrupt or blocked storage falls back to sample data.
-    }
-    setReady(true);
-  }, []);
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot.savedSnapshot);
+  const [savedAt, setSavedAt] = useState<string | null>(snapshot.savedAt);
 
   const currentSnapshot = JSON.stringify({ activity, items });
   const dirty = currentSnapshot !== savedSnapshot;
@@ -222,7 +230,7 @@ export default function SmartChecklistPilot() {
       {savedAt && !dirty && <p role="status" className="text-sm font-medium text-green-800">
         Saved on this device. You can refresh this page and your test items will remain.
       </p>}
-      <button type="button" onClick={save} disabled={!ready}
+      <button type="button" onClick={save}
         className="w-full rounded-lg bg-[#698F00] px-5 py-3 font-semibold text-white disabled:opacity-50">
         Save test checklist
       </button>

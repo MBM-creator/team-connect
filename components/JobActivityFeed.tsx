@@ -162,7 +162,11 @@ async function uploadTusFile(
   });
 }
 
-export function JobActivityFeed({
+export function JobActivityFeed(props: JobActivityFeedProps) {
+  return <JobActivityFeedContent key={JSON.stringify([props.orgSlug, props.jobId])} {...props} />;
+}
+
+function JobActivityFeedContent({
   orgSlug,
   jobId,
   stages = [],
@@ -199,41 +203,61 @@ export function JobActivityFeed({
   const imageCameraRef = useRef<HTMLInputElement>(null);
   const imageLibraryRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const [previousReportDate, setPreviousReportDate] = useState(initialReportDate);
+  const [previousStageInputs, setPreviousStageInputs] = useState({ initialStageId, activeStageId });
+  const [previousMode, setPreviousMode] = useState(mode);
+
+  if (previousReportDate !== initialReportDate) {
+    setPreviousReportDate(initialReportDate);
     setReportDate(initialReportDate ?? todayReportDate());
-  }, [initialReportDate]);
-
-  useEffect(() => {
-    const nextStage = initialStageId ?? activeStageId ?? '';
-    setStageId((current) => current || nextStage);
-  }, [activeStageId, initialStageId]);
-
-  useEffect(() => {
+  }
+  if (previousStageInputs.initialStageId !== initialStageId || previousStageInputs.activeStageId !== activeStageId) {
+    setPreviousStageInputs({ initialStageId, activeStageId });
+    if (!stageId) setStageId(initialStageId ?? activeStageId ?? '');
+  }
+  if (previousMode !== mode) {
+    setPreviousMode(mode);
     setShowAllNotes(mode === 'archive');
-  }, [mode]);
+  }
 
-  const loadNotes = useCallback(async () => {
-    if (!orgSlug || !jobId) return;
-    setLoading(true);
+  const notesScope = JSON.stringify([orgSlug, jobId]);
+  const [previousNotesScope, setPreviousNotesScope] = useState<typeof notesScope | null>(null);
+  if (previousNotesScope !== notesScope) {
+    setPreviousNotesScope(notesScope);
+    setLoading(Boolean(orgSlug && jobId));
     setError(null);
-    try {
-      const res = await fetch(`/api/jobs/${jobId}/notes?orgSlug=${encodeURIComponent(orgSlug)}`);
+    setNotes([]);
+  }
+
+  const loadNotesData = useCallback((signal?: AbortSignal) => {
+    if (!orgSlug || !jobId) return;
+    return fetch(`/api/jobs/${jobId}/notes?orgSlug=${encodeURIComponent(orgSlug)}`, { signal }).then(async (res) => {
       const data = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok || !data?.ok || !Array.isArray(data.notes)) {
         setError(typeof data?.message === 'string' ? data.message : 'Failed to load notes');
         return;
       }
       setNotes(data.notes);
-    } catch (err) {
+    }).catch((err) => {
+      if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : 'Failed to load notes');
-    } finally {
-      setLoading(false);
-    }
+    }).finally(() => {
+      if (!signal?.aborted) setLoading(false);
+    });
   }, [jobId, orgSlug]);
 
   useEffect(() => {
-    loadNotes();
-  }, [loadNotes]);
+    const controller = new AbortController();
+    void loadNotesData(controller.signal);
+    return () => controller.abort();
+  }, [loadNotesData]);
+
+  const loadNotes = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await loadNotesData();
+  }, [loadNotesData]);
 
   const displayedNotes = useMemo(() => {
     if (mode === 'archive' || showAllNotes) return notes;

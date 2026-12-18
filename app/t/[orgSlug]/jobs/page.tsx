@@ -102,12 +102,17 @@ const ROW_TARGET_CLASS = [
 
 export default function JobsListPage() {
   const params = useParams();
+  return <JobsListPageContent key={JSON.stringify([params?.orgSlug ?? ''])} />;
+}
+
+function JobsListPageContent() {
+  const params = useParams();
   const router = useRouter();
   const orgSlug = (params?.orgSlug as string) ?? '';
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [ccProjects, setCcProjects] = useState<CcProject[]>([]);
-  const [ccLoading, setCcLoading] = useState(true);
+  const [ccLoading, setCcLoading] = useState(Boolean(orgSlug));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [ccWarning, setCcWarning] = useState<string | null>(null);
@@ -160,13 +165,8 @@ export default function JobsListPage() {
   }, [orgSlug]);
 
   useEffect(() => {
-    if (!orgSlug) {
-      setCcLoading(false);
-      return;
-    }
-
+    if (!orgSlug) return;
     let cancelled = false;
-    setCcLoading(true);
     fetch(`/api/cc/projects?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json())
       .then((data: { ok?: boolean; projects?: CcProject[]; ccUnavailable?: boolean }) => {
@@ -188,10 +188,12 @@ export default function JobsListPage() {
     };
   }, [orgSlug]);
 
-  // Reset status filter when switching tabs — options are tab-scoped.
-  useEffect(() => {
-    setStatusFilter(defaultJobsStatusFilter(tab));
-  }, [tab]);
+  // Reset the tab-scoped filter only when the user actually switches tabs.
+  function changeTab(next: JobsListTab) {
+    if (next === tab) return;
+    setTab(next);
+    setStatusFilter(defaultJobsStatusFilter(next));
+  }
 
   const ccProjectForJob = useCallback(
     (job: Job): CcProject | null => {
@@ -423,7 +425,7 @@ export default function JobsListPage() {
             role="tab"
             aria-selected={tab === 'active'}
             className={tabButtonClass('active')}
-            onClick={() => setTab('active')}
+            onClick={() => changeTab('active')}
           >
             Active
           </button>
@@ -432,7 +434,7 @@ export default function JobsListPage() {
             role="tab"
             aria-selected={tab === 'completed'}
             className={tabButtonClass('completed')}
-            onClick={() => setTab('completed')}
+            onClick={() => changeTab('completed')}
           >
             Completed
           </button>

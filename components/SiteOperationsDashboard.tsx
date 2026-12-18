@@ -155,9 +155,11 @@ export function SiteOperationsDashboard({ orgSlug }: { orgSlug: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [previousQ, setPreviousQ] = useState(q);
+  if (previousQ !== q) {
+    setPreviousQ(q);
     setQDraft(q);
-  }, [q]);
+  }
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({ orgSlug, workDate });
@@ -168,29 +170,45 @@ export function SiteOperationsDashboard({ orgSlug }: { orgSlug: string }) {
     return params.toString();
   }, [orgSlug, workDate, planStatus, attention, supervisor, q]);
 
-  const load = useCallback(async () => {
+  const dashboardScope = queryString;
+  const [previousDashboardScope, setPreviousDashboardScope] = useState<typeof dashboardScope | null>(null);
+  if (previousDashboardScope !== dashboardScope) {
+    setPreviousDashboardScope(dashboardScope);
     setLoading(true);
     setError(null);
-    try {
-      const res = await fetch(`/api/site-operations/daily?${queryString}`);
+    setData(null);
+  }
+
+  const loadData = useCallback((signal?: AbortSignal) => {
+    return fetch(`/api/site-operations/daily?${queryString}`, { signal }).then(async (res) => {
       const json = (await res.json()) as SiteOpsResponse;
+      if (signal?.aborted) return;
       if (!res.ok || !json.ok) {
         setError(json.message || 'Failed to load Site Operations');
         setData(null);
         return;
       }
       setData(json);
-    } catch {
+    }).catch(() => {
+      if (signal?.aborted) return;
       setError('Failed to load Site Operations');
       setData(null);
-    } finally {
-      setLoading(false);
-    }
+    }).finally(() => {
+      if (!signal?.aborted) setLoading(false);
+    });
   }, [queryString]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await loadData();
+  }, [loadData]);
 
   function updateFilters(patch: Record<string, string>) {
     const params = new URLSearchParams(searchParams.toString());

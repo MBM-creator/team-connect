@@ -19,6 +19,11 @@ interface ExistingJob {
 
 export default function NewJobPage() {
   const params = useParams();
+  return <NewJobPageContent key={JSON.stringify([params?.orgSlug ?? ''])} />;
+}
+
+function NewJobPageContent() {
+  const params = useParams();
   const router = useRouter();
   const orgSlug = (params?.orgSlug as string) ?? '';
 
@@ -26,8 +31,8 @@ export default function NewJobPage() {
   const [name, setName] = useState('');
   const [ccProjects, setCcProjects] = useState<CcProject[]>([]);
   const [existingJobs, setExistingJobs] = useState<ExistingJob[]>([]);
-  const [selectedCcProjectId, setSelectedCcProjectId] = useState('');
-  const [ccLoading, setCcLoading] = useState(false);
+  const [requestedCcProjectId, setSelectedCcProjectId] = useState('');
+  const [ccLoading, setCcLoading] = useState(Boolean(orgSlug));
   const [ccError, setCcError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,8 +40,6 @@ export default function NewJobPage() {
   useEffect(() => {
     if (!orgSlug) return;
     let cancelled = false;
-    setCcLoading(true);
-    setCcError(null);
     fetch(`/api/cc/projects?orgSlug=${encodeURIComponent(orgSlug)}`)
       .then((res) => res.json().then((data) => ({ res, data })))
       .then(({ res, data }: { res: Response; data: { ok?: boolean; projects?: CcProject[]; error?: string; message?: string; ccUnavailable?: boolean; warning?: string } }) => {
@@ -119,16 +122,9 @@ export default function NewJobPage() {
     [ccProjects, existingJobIdentities]
   );
 
-  useEffect(() => {
-    if (mode !== 'client-connect') return;
-    if (availableCcProjects.length === 0) {
-      setSelectedCcProjectId('');
-      return;
-    }
-    if (!selectedCcProjectId || !availableCcProjects.some((project) => project.project_id === selectedCcProjectId)) {
-      setSelectedCcProjectId(availableCcProjects[0].project_id);
-    }
-  }, [availableCcProjects, mode, selectedCcProjectId]);
+  const selectedCcProjectId = availableCcProjects.some((project) => project.project_id === requestedCcProjectId)
+    ? requestedCcProjectId
+    : availableCcProjects[0]?.project_id ?? '';
 
   const selectedProject = selectedCcProjectId
     ? availableCcProjects.find((project) => project.project_id === selectedCcProjectId) ?? null

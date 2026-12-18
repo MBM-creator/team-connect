@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DailyPlanApi } from '@/lib/daily-plan-shared';
 import {
   DAILY_PLAN_UNRESOLVED_OUTCOMES_MESSAGE,
@@ -54,7 +54,11 @@ function statusBadge(status: string): string {
   }
 }
 
-export function DailyPlanReportSection({
+export function DailyPlanReportSection(props: DailyPlanReportSectionProps) {
+  return <DailyPlanReportSectionContent {...props} key={JSON.stringify([props.orgSlug, props.jobId, props.reportDate])} />;
+}
+
+function DailyPlanReportSectionContent({
   orgSlug,
   jobId,
   reportDate,
@@ -84,13 +88,11 @@ export function DailyPlanReportSection({
 
   const effectiveCanCompleteDay = apiCanCompleteDay;
 
-  async function refresh() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/jobs/${jobId}/daily-site-updates/day-completion?orgSlug=${encodeURIComponent(orgSlug)}&reportDate=${encodeURIComponent(reportDate)}`
-      );
+  const refreshData = useCallback((signal?: AbortSignal) => {
+    return fetch(
+        `/api/jobs/${jobId}/daily-site-updates/day-completion?orgSlug=${encodeURIComponent(orgSlug)}&reportDate=${encodeURIComponent(reportDate)}`,
+        { signal }
+      ).then(async (res) => {
       const data = (await res.json()) as {
         ok?: boolean;
         message?: string;
@@ -99,6 +101,7 @@ export function DailyPlanReportSection({
         draft?: DailySiteUpdateApiRow | null;
         canCompleteDay?: boolean;
       };
+      if (signal?.aborted) return;
       if (!res.ok || !data.ok || !data.planMatch) {
         throw new Error(typeof data.message === 'string' ? data.message : 'Failed to load plan summary');
       }
@@ -132,17 +135,24 @@ export function DailyPlanReportSection({
         }
       }
       setCarryForwards(next);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load plan summary');
-    } finally {
-      setLoading(false);
-    }
-  }
+    }).catch((err) => {
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : 'Failed to load plan summary');
+    }).finally(() => {
+      if (!signal?.aborted) setLoading(false);
+    });
+  }, [orgSlug, jobId, reportDate]);
 
   useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgSlug, jobId, reportDate]);
+    const controller = new AbortController();
+    void refreshData(controller.signal);
+    return () => controller.abort();
+  }, [refreshData]);
+
+  async function refresh() {
+    setLoading(true);
+    setError(null);
+    await refreshData();
+  }
 
   const unresolved = summary?.unresolvedOutcomes ?? [];
   const eligible = useMemo(

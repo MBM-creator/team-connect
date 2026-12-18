@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { jobNumberLabel } from '@/lib/job-number';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   DailyPlanForm,
   dailyPlanFormFromApi,
@@ -21,7 +21,17 @@ interface Job {
   cc_job_number?: string | null;
 }
 
+const subscribeHydration = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export default function DailyPlanPage() {
+  const params = useParams();
+  const searchParams = useSearchParams();
+  return <DailyPlanPageContent key={JSON.stringify([params?.orgSlug ?? '', params?.jobId ?? '', searchParams.get('workDate') ?? '', searchParams.get('planId') ?? ''])} />;
+}
+
+function DailyPlanPageContent() {
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -39,32 +49,19 @@ export default function DailyPlanPage() {
   const [plan, setPlan] = useState<DailyPlanApi | null>(null);
   const [formInitial, setFormInitial] = useState<DailyPlanFormValues | null>(null);
   const [mode, setMode] = useState<'create' | 'edit'>('create');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(orgSlug && jobId));
+  const [error, setError] = useState<string | null>(orgSlug && jobId ? null : 'Job not found');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [canEditRole, setCanEditRole] = useState(false);
-  const [clientReady, setClientReady] = useState(false);
+  const clientReady = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
 
   const todayHref = `/t/${orgSlug}/jobs/${jobId}/today`;
 
   useEffect(() => {
-    setClientReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!orgSlug || !jobId) {
-      setError('Job not found');
-      setLoading(false);
-      return;
-    }
-
+    if (!orgSlug || !jobId) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setSubmitError(null);
-    setSubmitSuccess(null);
 
     Promise.all([
       fetch(`/api/jobs/${jobId}?orgSlug=${encodeURIComponent(orgSlug)}`).then(async (r) => {

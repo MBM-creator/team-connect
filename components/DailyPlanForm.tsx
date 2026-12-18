@@ -159,20 +159,23 @@ export function DailyPlanForm({
   const [learnedSuggestions, setLearnedSuggestions] = useState<LearnedChecklistSuggestion[]>([]);
   const [learningLoading, setLearningLoading] = useState(false);
   const [learningError, setLearningError] = useState(false);
+  const activitiesJson = JSON.stringify(form.outcomes.map(outcome => outcome.description.trim()).filter(Boolean));
+  const learningScope = JSON.stringify([orgSlug, jobId, form.workDate, activityText, activitiesJson]);
+  const [previousLearningScope, setPreviousLearningScope] = useState<string | null>(null);
+  if (previousLearningScope !== learningScope) {
+    setPreviousLearningScope(learningScope);
+    setLearnedSuggestions([]);
+    setLearningLoading(Boolean(orgSlug && jobId && form.workDate && activityText));
+    setLearningError(false);
+  }
   useEffect(() => {
-    if (!orgSlug || !jobId || !form.workDate || !activityText) {
-      setLearnedSuggestions([]);
-      setLearningError(false);
-      return;
-    }
+    if (!orgSlug || !jobId || !form.workDate || !activityText) return;
     let cancelled = false;
     const controller = new AbortController();
-    setLearningLoading(true);
-    setLearningError(false);
     const timer = window.setTimeout(async () => {
       const query = new URLSearchParams({
         orgSlug, workDate: form.workDate, activity: activityText.slice(0, 1200),
-        activities: JSON.stringify(form.outcomes.map(outcome => outcome.description.trim()).filter(Boolean)),
+        activities: activitiesJson,
       });
       try {
         const response = await fetch(
@@ -192,7 +195,7 @@ export function DailyPlanForm({
       }
     }, 450);
     return () => { cancelled = true; window.clearTimeout(timer); controller.abort(); };
-  }, [orgSlug, jobId, form.workDate, activityText]);
+  }, [orgSlug, jobId, form.workDate, activityText, activitiesJson]);
 
   const smartSuggestions = useMemo(() => {
     const existing = new Set([...form.materials, ...form.equipment]
@@ -273,16 +276,18 @@ export function DailyPlanForm({
     return filterUnusedSuggestions(suggestionsPayload.suggestions, includedIds);
   }, [suggestionsPayload, includedIds]);
 
-  useEffect(() => {
-    if (!showCarryForwardSuggestions || !orgSlug || !jobId || !form.workDate) {
-      setSuggestionsPayload(null);
-      setSuggestionsError(null);
-      return;
-    }
-
-    let cancelled = false;
-    setSuggestionsLoading(true);
+  const suggestionsScope = JSON.stringify([showCarryForwardSuggestions, orgSlug, jobId, form.workDate, planId]);
+  const [previousSuggestionsScope, setPreviousSuggestionsScope] = useState<string | null>(null);
+  if (previousSuggestionsScope !== suggestionsScope) {
+    setPreviousSuggestionsScope(suggestionsScope);
+    setSuggestionsPayload(null);
+    setSuggestionsLoading(Boolean(showCarryForwardSuggestions && orgSlug && jobId && form.workDate));
     setSuggestionsError(null);
+  }
+
+  useEffect(() => {
+    if (!showCarryForwardSuggestions || !orgSlug || !jobId || !form.workDate) return;
+    let cancelled = false;
 
     const params = new URLSearchParams({
       orgSlug,

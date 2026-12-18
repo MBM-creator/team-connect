@@ -18,7 +18,10 @@ const ROLES: StaffRole[] = ['field', 'supervisor', 'admin'];
 export default function AdminStaffPage() {
   const params = useParams();
   const orgSlug = (params?.orgSlug as string) ?? '';
+  return <AdminStaffContent key={orgSlug} orgSlug={orgSlug} />;
+}
 
+function AdminStaffContent({ orgSlug }: { orgSlug: string }) {
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,28 +34,46 @@ export default function AdminStaffPage() {
   const [password, setPassword] = useState('');
   const [creating, setCreating] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!orgSlug) return;
-    setLoading(true);
+  const staffScope = JSON.stringify([orgSlug]);
+  const [previousStaffScope, setPreviousStaffScope] = useState<typeof staffScope | null>(null);
+  if (previousStaffScope !== staffScope) {
+    setPreviousStaffScope(staffScope);
+    setLoading(Boolean(orgSlug));
     setError(null);
-    try {
-      const res = await fetch(`/api/admin/staff?orgSlug=${encodeURIComponent(orgSlug)}`);
+    setStaff([]);
+    setCreateOpen(false);
+    setPassword('');
+  }
+
+  const loadData = useCallback((signal?: AbortSignal) => {
+    if (!orgSlug) return;
+    return fetch(`/api/admin/staff?orgSlug=${encodeURIComponent(orgSlug)}`, { signal }).then(async (res) => {
       const data = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok) {
         setError(typeof data?.message === 'string' ? data.message : 'Failed to load staff');
         return;
       }
       setStaff(Array.isArray(data.staff) ? data.staff : []);
-    } catch {
+    }).catch(() => {
+      if (signal?.aborted) return;
       setError('Failed to load staff');
-    } finally {
-      setLoading(false);
-    }
+    }).finally(() => {
+      if (!signal?.aborted) setLoading(false);
+    });
   }, [orgSlug]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await loadData();
+  }, [loadData]);
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
