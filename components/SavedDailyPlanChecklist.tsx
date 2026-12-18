@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { DailyPlanApi, DailyPlanChecklistStatus } from '@/lib/daily-plan-shared';
 
 type Kind = 'materials' | 'equipment';
@@ -33,13 +33,15 @@ export default function SavedDailyPlanChecklist({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  useEffect(() => {
+  const [previousPlanId, setPreviousPlanId] = useState(plan.id);
+  if (previousPlanId !== plan.id) {
+    setPreviousPlanId(plan.id);
     setDrafts({});
     setError('');
     setSuccess('');
     setReasonTarget(null);
     setReasonText('');
-  }, [plan.id]);
+  }
 
   function current(kind: Kind, item: ChecklistItem): Draft {
     return drafts[draftKey(kind, item.id)] ?? {
