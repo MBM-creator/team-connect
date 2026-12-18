@@ -7,7 +7,7 @@ import { loadingEmailHtml } from './loading-list';
 const send = vi.hoisted(() => vi.fn());
 vi.mock('resend', () => ({ Resend: class { emails = { send }; } }));
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 /** A small transactional query fake: assertions exercise the delivery code's observable effects. */
 function database() {
   const tables: Record<string, Row[]> = {
@@ -19,18 +19,18 @@ function database() {
     loading_checklist_reminders: [],
   };
   const db = { from(table: string) {
-    let filters: Array<(r: Row) => boolean> = [];
+    const filters: Array<(r: Row) => boolean> = [];
     let mutation: Row | undefined;
     let inserts: Row[] | undefined;
     let conflict: string[] = [];
     let single = false;
-    const query: any = {
+    const query = {
       select() { return query; }, order() { return query; }, limit() { return query; },
       eq(key: string, value: unknown) { filters.push(r => r[key] === value); return query; },
       neq(key: string, value: unknown) { filters.push(r => r[key] !== value); return query; },
       is(key: string, value: unknown) { filters.push(r => r[key] === value); return query; },
-      lte(key: string, value: string) { filters.push(r => r[key] <= value); return query; },
-      lt(key: string, value: string) { filters.push(r => r[key] < value); return query; },
+      lte(key: string, value: string) { filters.push(r => typeof r[key] === 'string' && r[key] <= value); return query; },
+      lt(key: string, value: string) { filters.push(r => typeof r[key] === 'string' && r[key] < value); return query; },
       update(value: Row) { mutation = value; return query; },
       upsert(value: Row | Row[], options: { onConflict: string }) {
         inserts = Array.isArray(value) ? value : [value]; conflict = options.onConflict.split(','); return query;
@@ -96,7 +96,7 @@ describe('loading reminder lifecycle', () => {
     const row = tables.loading_checklist_reminders[0];
     row.status = 'failed';
     tables.morning_checklist_emails[0].loaded_at = '2026-11-08T20:31:00Z';
-    expect(await sendChecklistQueue(db, 'loading_checklist_reminders', [{ ...row }] as any, 'test-key'))
+    expect(await sendChecklistQueue(db, 'loading_checklist_reminders', [{ ...row }] as unknown as Parameters<typeof sendChecklistQueue>[2], 'test-key'))
       .toEqual({ sent: 0, failed: 0 });
     expect(send).toHaveBeenCalledTimes(1);
   });
@@ -117,7 +117,7 @@ describe('loading reminder lifecycle', () => {
     const snapshot = { ...row };
     row.status = 'sending';
     row.updated_at = new Date().toISOString();
-    await sendChecklistQueue(db, 'loading_checklist_reminders', [snapshot] as any, 'test-key');
+    await sendChecklistQueue(db, 'loading_checklist_reminders', [snapshot] as unknown as Parameters<typeof sendChecklistQueue>[2], 'test-key');
     expect(send).toHaveBeenCalledTimes(1);
   });
   it('escapes checklist text in the HTML email', () => {
